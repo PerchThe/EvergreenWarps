@@ -1,9 +1,12 @@
 package ever.green.warps.model;
 
 public enum WarpSort {
-    VISITS("Most Visited"),
+    MONTHLY_VISITS("Monthly Visits"),
+    VISITS("Total Visits"),
     RATING("Highest Rated"),
+    FAVOURITES("Most Favourited"),
     NEWEST("Newest First"),
+    OLDEST("Oldest First"),
     ALPHABETICAL("A → Z"),
     RANDOM("Random Shuffle");
 

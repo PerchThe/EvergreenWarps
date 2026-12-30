@@ -131,9 +131,9 @@ public final class PlayerWarpsMigrator {
                     INSERT INTO warps (
                         id, name, owner_uuid, owner_name, world, x, y, z, yaw, pitch,
                         description, category, icon_material, icon_bytes, legacy_icon_base64,
-                        cost, locked, whitelist_enabled, password, visits, created_at,
+                        cost, locked, whitelist_enabled, password, visits, monthly_visits, created_at,
                         sponsor_slot, sponsor_started_at, sponsor_expires_at, sponsor_message
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """;
 
                 long now = System.currentTimeMillis();
@@ -203,7 +203,9 @@ public final class PlayerWarpsMigrator {
                         }
                         if (password != null) passwordsMigrated++;
 
-                        int visits = parseVisits(rs.getString("visits"));
+                        String visitsRaw = rs.getString("visits");
+                        int visits = parseVisitsTotal(visitsRaw);
+                        int monthlyVisits = parseVisitsMonthly(visitsRaw);
                         long createdAt = parseLongSafe(rs.getString("date"), now);
 
                         // Sponsor format: "slot,expiresAtMillis,startedAtMillis"
@@ -251,11 +253,12 @@ public final class PlayerWarpsMigrator {
                         insWarp.setInt(18, whitelistEnabled ? 1 : 0);
                         setNullableString(insWarp, 19, password);
                         insWarp.setInt(20, visits);
-                        insWarp.setLong(21, createdAt);
-                        insWarp.setInt(22, spSlot);
-                        insWarp.setLong(23, spStarted);
-                        insWarp.setLong(24, spExpires);
-                        setNullableString(insWarp, 25, spMsg);
+                        insWarp.setInt(21, monthlyVisits);
+                        insWarp.setLong(22, createdAt);
+                        insWarp.setInt(23, spSlot);
+                        insWarp.setLong(24, spStarted);
+                        insWarp.setLong(25, spExpires);
+                        setNullableString(insWarp, 26, spMsg);
                         insWarp.addBatch();
 
                         oldIdToNewId.put(oldId, oldId);
@@ -423,10 +426,16 @@ public final class PlayerWarpsMigrator {
         }
     }
 
-    private static int parseVisits(String raw) {
+    private static int parseVisitsTotal(String raw) {
         if (raw == null || raw.isBlank()) return 0;
         String first = raw.contains(":") ? raw.substring(0, raw.indexOf(':')) : raw;
         return (int) Math.max(0L, parseLongSafe(first, 0L));
+    }
+
+    private static int parseVisitsMonthly(String raw) {
+        if (raw == null || !raw.contains(":")) return 0;
+        String second = raw.substring(raw.indexOf(':') + 1);
+        return (int) Math.max(0L, parseLongSafe(second, 0L));
     }
 
     private static long parseLongSafe(String raw, long fallback) {

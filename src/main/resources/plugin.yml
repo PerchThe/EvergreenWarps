@@ -16,8 +16,8 @@ softdepend:
 commands:
   warp:
     description: Open Evergreen Warps or teleport to a player warp
-    aliases: [w, pw, pwarp, warps, playerwarps]
-    usage: /w [warp|set|remove|manage|my|fav|rate|ban|unban|search|rtp|category|history|admin]
+    aliases: [w, pw, pwarp, warps, playerwarps, wapr]
+    usage: /w [warp|set|remove|manage|my|fav|rate|ban|unban|search|rtp|near|category|history|admin]
   categorizewarp:
     description: Open the Evergreen Warp Category dialog
     usage: /categorizewarp <warp>

@@ -22,6 +22,9 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.SkullMeta;
 
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -29,16 +32,17 @@ import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * Evergreen-themed Chest GUIs for browsing warps, sponsors, categories, favourites, and history.
+ * Evergreen-themed Chest GUIs with 1:1 layout parity to live PlayerWarps:
+ * - Category Hub (/w): exact live category bar, 7 Sponsor Slots (row 2),
+ *   7 Daily Random Spotlight warps (row 3), exact live shortcut slots, plus My Warps / Search / History.
+ * - Paginated Browser: 45 warps/page (rows 0-4) + Evergreen navigation bar (row 5),
+ *   Monthly Visits + Total Visits + Coordinates + Created Date + Rating + Safe Status.
  */
 public class WarpGuiManager implements Listener {
 
-    private static final int[] CONTENT_SLOTS = {
-            10, 11, 12, 13, 14, 15, 16,
-            19, 20, 21, 22, 23, 24, 25,
-            28, 29, 30, 31, 32, 33, 34,
-            37, 38, 39, 40, 41, 42, 43
-    };
+    private static final int BROWSER_PAGE_SIZE = 45;
+    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+            .withZone(ZoneId.systemDefault());
 
     private final EvergreenWarpsPlugin plugin;
     private final WarpManager warps;
@@ -48,16 +52,19 @@ public class WarpGuiManager implements Listener {
         this.warps = warps;
     }
 
-    // ---- Hub Menu (/w) ----
+    // ---- Hub Menu (/w) — 1:1 Slot Parity ----
 
     public void openHub(Player player) {
-        WarpGuiHolder holder = new WarpGuiHolder(WarpGuiHolder.Screen.HUB, null, WarpSort.VISITS, null, 0, 1);
+        WarpGuiHolder holder = new WarpGuiHolder(WarpGuiHolder.Screen.HUB, null, WarpSort.MONTHLY_VISITS, null, 0, 1);
         Inventory inv = Bukkit.createInventory(holder, 54, TextUtil.color("&8• &#48ab76Player Warps &8•"));
         holder.setInventory(inv);
 
-        fillEvergreenBorder(inv, true);
+        fillHubBackdrop(inv);
 
-        // Top category bar (Row 0: slots 2, 3, 4, 5, 6)
+        // Row 0: Close (0), Categories (2,3,5,6), All Warps (4), Random Warp (8)
+        inv.setItem(0, TextUtil.makeIcon(Material.RED_STAINED_GLASS_PANE, "&8« &cClose Menu", false,
+                List.of("&7Click to close the warps menu.")));
+
         for (WarpCategory cat : WarpCategory.values()) {
             int count = warps.getWarpsByCategory(cat).size();
             inv.setItem(cat.getHubSlot(), TextUtil.makeIcon(
@@ -74,32 +81,58 @@ public class WarpGuiManager implements Listener {
             ));
         }
 
-        // Slot 4: All Warps
         inv.setItem(4, TextUtil.makeIcon(
                 Material.COMPASS,
                 "&#48ab76All Player Warps",
                 true,
                 List.of(
-                        "&7Browse every player warp on Evergreen!",
+                        "&7Browse every public player warp on Evergreen!",
                         "",
-                        "&7Total Warps: &#7db597" + warps.getAllWarps().size(),
+                        "&7Total Warps: &#7db597" + warps.getPublicWarpCount(),
                         "",
                         "&#7db597Click here &fto view all warps!"
                 )
         ));
 
-        // Row 2: 7 Sponsor Slots
+        inv.setItem(8, TextUtil.makeIcon(
+                Material.ENDER_PEARL,
+                "&#48ab76Random Warp &8| &f/w rtp",
+                false,
+                List.of(
+                        "&7Feeling adventurous? Teleport to a",
+                        "&7random public player warp!",
+                        "",
+                        "&#7db597Click here &fto teleport!"
+                )
+        ));
+
+        // Row 2 (slots 19..25): 7 Sponsor Slots (1:1 live $250 / 7 days)
         Map<Integer, PlayerWarp> activeSponsors = warps.getActiveSponsors();
+        long playerSponsorCd = player.hasPermission("pw.admin.sponsor")
+                ? 0L : warps.getSponsorCooldownRemainingSeconds(player.getUniqueId());
+
         for (WarpManager.SponsorSlotConfig cfg : warps.getSponsorSlotConfigs().values()) {
             int guiSlot = cfg.guiSlot();
             if (guiSlot < 0 || guiSlot >= 54) continue;
             PlayerWarp sponsored = activeSponsors.get(cfg.slot());
             if (sponsored != null) {
-                inv.setItem(guiSlot, buildWarpItem(player, sponsored, true));
+                inv.setItem(guiSlot, buildWarpItem(player, sponsored, true, false));
                 holder.getWarpSlots().put(guiSlot, sponsored);
+            } else if (playerSponsorCd > 0) {
+                inv.setItem(guiSlot, TextUtil.makeIcon(
+                        Material.BARRIER,
+                        "&cSponsor Cooldown",
+                        false,
+                        List.of(
+                                "&7Sponsor Slot #" + cfg.slot() + " is open,",
+                                "&7but you are on sponsor cooldown.",
+                                "",
+                                "&7Time left: &#7db597" + TextUtil.formatDuration(playerSponsorCd)
+                        )
+                ));
             } else {
                 inv.setItem(guiSlot, TextUtil.makeIcon(
-                        Material.EMERALD,
+                        Material.NETHER_STAR,
                         "&#7db597Sponsor Slot #" + cfg.slot(),
                         false,
                         List.of(
@@ -115,7 +148,22 @@ public class WarpGuiManager implements Listener {
             }
         }
 
-        // Row 3 (slots 29..33): Personal & Discovery Tools
+        // Row 3 (slots 28..34): 7 Daily Random Spotlight Warps (1:1 with live leaderboard)
+        if (plugin.getConfig().getBoolean("daily-spotlight.enabled", true)) {
+            List<Integer> spotlightSlots = plugin.getConfig().getIntegerList("daily-spotlight.gui-slots");
+            List<PlayerWarp> spotlight = warps.getDailySpotlightWarps();
+            for (int i = 0; i < spotlightSlots.size(); i++) {
+                int guiSlot = spotlightSlots.get(i);
+                if (guiSlot < 0 || guiSlot >= 54) continue;
+                if (i < spotlight.size()) {
+                    PlayerWarp w = spotlight.get(i);
+                    inv.setItem(guiSlot, buildWarpItem(player, w, false, true));
+                    holder.getWarpSlots().put(guiSlot, w);
+                }
+            }
+        }
+
+        // Row 5 (slots 45..53): Exact live shortcut slots + Personal Tools
         int ownedCount = warps.getWarpsByOwner(player.getUniqueId()).size();
         int limit = warps.getWarpLimit(player);
         String limitText = limit == Integer.MAX_VALUE ? "∞" : String.valueOf(limit);
@@ -134,23 +182,9 @@ public class WarpGuiManager implements Listener {
             meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES, ItemFlag.HIDE_ADDITIONAL_TOOLTIP);
             myWarpsHead.setItemMeta(meta);
         }
-        inv.setItem(29, myWarpsHead);
+        inv.setItem(45, myWarpsHead);
 
-        long favCount = warps.getAllWarps().stream().filter(w -> w.isFavouritedBy(player.getUniqueId())).count();
-        inv.setItem(30, TextUtil.makeIcon(
-                Material.NETHER_STAR,
-                "&#48ab76Favourite Warps",
-                false,
-                List.of(
-                        "&7Quick access to warps you've starred.",
-                        "",
-                        "&7Favourites: &#7db597" + favCount,
-                        "",
-                        "&#7db597Click here &fto open favourites!"
-                )
-        ));
-
-        inv.setItem(31, TextUtil.makeIcon(
+        inv.setItem(48, TextUtil.makeIcon(
                 Material.OAK_SIGN,
                 "&#48ab76Search Warps",
                 false,
@@ -162,8 +196,22 @@ public class WarpGuiManager implements Listener {
                 )
         ));
 
+        long favCount = warps.getAllWarps().stream().filter(w -> w.isFavouritedBy(player.getUniqueId())).count();
+        inv.setItem(49, TextUtil.makeIcon(
+                Material.ENCHANTED_GOLDEN_APPLE,
+                "&#48ab76Favourite Warps",
+                false,
+                List.of(
+                        "&7Quick access to warps you've starred.",
+                        "",
+                        "&7Favourites: &#7db597" + favCount,
+                        "",
+                        "&#7db597Click here &fto open favourites!"
+                )
+        ));
+
         int historyCount = warps.getRecentHistory(player.getUniqueId()).size();
-        inv.setItem(32, TextUtil.makeIcon(
+        inv.setItem(50, TextUtil.makeIcon(
                 Material.CLOCK,
                 "&#48ab76Visited History",
                 false,
@@ -176,19 +224,7 @@ public class WarpGuiManager implements Listener {
                 )
         ));
 
-        inv.setItem(33, TextUtil.makeIcon(
-                Material.ENDER_PEARL,
-                "&#48ab76Random Warp",
-                false,
-                List.of(
-                        "&7Feeling adventurous? Teleport to a",
-                        "&7random public player warp!",
-                        "",
-                        "&#7db597Click here &fto teleport!"
-                )
-        ));
-
-        // Bottom Row (45..53): Server Shortcuts + Close + Help
+        // Server shortcuts (exact live slots: 46 Crates, 47 Spawn, 51 Tutorial, 52 Enchanting Spot)
         ConfigurationSection shortcuts = plugin.getConfig().getConfigurationSection("shortcuts");
         if (shortcuts != null) {
             for (String key : shortcuts.getKeys(false)) {
@@ -205,17 +241,15 @@ public class WarpGuiManager implements Listener {
             }
         }
 
-        inv.setItem(49, TextUtil.makeIcon(Material.BARRIER, "&cClose", false, List.of("&7Close the warps menu.")));
-
         inv.setItem(53, TextUtil.makeIcon(
                 Material.OAK_HANGING_SIGN,
-                "&#7db597How to Create a Warp",
+                "&#7db597Create a Warp",
                 false,
                 List.of(
                         "&7Stand where you want players to arrive",
                         "&7and run &#48ab76/w set <name>&7!",
                         "",
-                        "&7Customize it anytime with &#48ab76/w manage <name>&7.",
+                        "&7Customize anytime with &#48ab76/w manage <name>&7.",
                         "&7Your limit: &#7db597" + ownedCount + " &8/ &#7db597" + limitText
                 )
         ));
@@ -223,41 +257,47 @@ public class WarpGuiManager implements Listener {
         player.openInventory(inv);
     }
 
-    // ---- Paginated Browser Menu ----
+    // ---- Paginated Browser Menu (45 warps/page, 1:1 capacity) ----
 
     public void openBrowser(Player player, WarpGuiHolder.Screen screen, WarpCategory category,
                             WarpSort sort, String searchQuery, int page) {
+        WarpSort effectiveSort = sort != null ? sort : WarpSort.MONTHLY_VISITS;
         List<PlayerWarp> list = switch (screen) {
-            case ALL -> warps.queryWarps(null, null, null, null, sort);
-            case CATEGORY -> warps.queryWarps(category, null, null, null, sort);
-            case MY_WARPS -> warps.queryWarps(null, null, player.getUniqueId(), null, sort);
-            case FAVOURITES -> warps.queryWarps(null, null, null, player.getUniqueId(), sort);
-            case SEARCH -> warps.queryWarps(category, searchQuery, null, null, sort);
+            case ALL -> warps.queryWarps(null, null, null, null, effectiveSort);
+            case CATEGORY -> warps.queryWarps(category, null, null, null, effectiveSort);
+            case MY_WARPS -> warps.queryWarps(null, null, player.getUniqueId(), null, effectiveSort);
+            case FAVOURITES -> warps.queryWarps(null, null, null, player.getUniqueId(), effectiveSort);
+            case SEARCH -> warps.queryWarps(category, searchQuery, null, null, effectiveSort);
             case HISTORY -> warps.getRecentHistory(player.getUniqueId());
             default -> List.of();
         };
 
-        int perPage = CONTENT_SLOTS.length;
-        int totalPages = Math.max(1, (int) Math.ceil((double) list.size() / perPage));
+        int totalPages = Math.max(1, (int) Math.ceil((double) list.size() / BROWSER_PAGE_SIZE));
         int safePage = Math.max(0, Math.min(page, totalPages - 1));
 
+        String pageSuffix = " &8(&f" + (safePage + 1) + "&8/&f" + totalPages + "&8)";
         String title = switch (screen) {
-            case ALL -> "&8• &#48ab76All Warps &8•";
-            case CATEGORY -> "&8• &#48ab76" + (category != null ? category.getDisplayName() : "Warps") + " &8•";
-            case MY_WARPS -> "&8• &#48ab76My Warps &8•";
-            case FAVOURITES -> "&8• &#48ab76Favourite Warps &8•";
-            case HISTORY -> "&8• &#48ab76Visited History &8•";
-            case SEARCH -> "&8• &#48ab76Search: &f" + truncate(searchQuery, 16) + " &8•";
-            default -> "&8• &#48ab76Player Warps &8•";
+            case ALL -> "&8• &#48ab76All Warps" + pageSuffix;
+            case CATEGORY -> "&8• &#48ab76" + (category != null ? category.getDisplayName() : "Warps") + pageSuffix;
+            case MY_WARPS -> "&8• &#48ab76My Warps" + pageSuffix;
+            case FAVOURITES -> "&8• &#48ab76Favourite Warps" + pageSuffix;
+            case HISTORY -> "&8• &#48ab76Visited History" + pageSuffix;
+            case SEARCH -> "&8• &#48ab76Search: &f" + truncate(searchQuery, 14) + pageSuffix;
+            default -> "&8• &#48ab76Player Warps" + pageSuffix;
         };
 
-        WarpGuiHolder holder = new WarpGuiHolder(screen, category, sort, searchQuery, safePage, totalPages);
+        WarpGuiHolder holder = new WarpGuiHolder(screen, category, effectiveSort, searchQuery, safePage, totalPages);
         Inventory inv = Bukkit.createInventory(holder, 54, TextUtil.color(title));
         holder.setInventory(inv);
 
-        fillEvergreenBorder(inv, false);
+        // Fill bottom navigation bar background (slots 45..53)
+        ItemStack greenPane = makePane(Material.GREEN_STAINED_GLASS_PANE);
+        ItemStack grayPane = makePane(Material.GRAY_STAINED_GLASS_PANE);
+        for (int i = 45; i < 54; i++) {
+            inv.setItem(i, (i % 2 == 0) ? grayPane : greenPane);
+        }
 
-        int start = safePage * perPage;
+        int start = safePage * BROWSER_PAGE_SIZE;
         if (list.isEmpty()) {
             inv.setItem(22, TextUtil.makeIcon(
                     Material.DEAD_BUSH,
@@ -272,35 +312,16 @@ public class WarpGuiManager implements Listener {
                     )
             ));
         } else {
-            for (int i = 0; i < perPage && (start + i) < list.size(); i++) {
+            for (int i = 0; i < BROWSER_PAGE_SIZE && (start + i) < list.size(); i++) {
                 PlayerWarp w = list.get(start + i);
-                int slot = CONTENT_SLOTS[i];
-                inv.setItem(slot, buildWarpItem(player, w, w.isSponsorActive()));
-                holder.getWarpSlots().put(slot, w);
+                inv.setItem(i, buildWarpItem(player, w, false, false));
+                holder.getWarpSlots().put(i, w);
             }
         }
 
-        // Bottom controls
-        inv.setItem(45, TextUtil.makeIcon(Material.ARROW, "&#7db597Back to Hub", false,
+        // Bottom controls (1:1 slot feel with live playerwarp.yml)
+        inv.setItem(45, TextUtil.makeIcon(Material.BOOK, "&#7db597Back to Hub", false,
                 List.of("&7Return to the main Player Warps menu.")));
-
-        if (safePage > 0) {
-            inv.setItem(47, TextUtil.makeIcon(Material.SPECTRAL_ARROW, "&#48ab76Previous Page", false,
-                    List.of("&7Go to page &f" + safePage + "&7.")));
-        }
-
-        if (screen != WarpGuiHolder.Screen.HISTORY) {
-            inv.setItem(48, TextUtil.makeIcon(Material.HOPPER, "&#48ab76Sort: &#7db597" + sort.getLabel(), false,
-                    List.of(
-                            "&7Current order: &f" + sort.getLabel(),
-                            "&7Next: &#7db597" + sort.next().getLabel(),
-                            "",
-                            "&#7db597Click here &fto change sort!"
-                    )));
-        }
-
-        inv.setItem(49, TextUtil.makeIcon(Material.BARRIER, "&cClose", false,
-                List.of("&7Close the warps menu.")));
 
         List<String> searchLore = new ArrayList<>();
         if (searchQuery != null && !searchQuery.isBlank()) {
@@ -313,24 +334,40 @@ public class WarpGuiManager implements Listener {
             searchLore.add("");
             searchLore.add("&#7db597Click here &fto search!");
         }
-        inv.setItem(50, TextUtil.makeIcon(Material.OAK_SIGN, "&#48ab76Search", false, searchLore));
+        inv.setItem(46, TextUtil.makeIcon(Material.OAK_SIGN, "&#48ab76Search", false, searchLore));
+
+        if (safePage > 0) {
+            inv.setItem(48, TextUtil.makeIcon(Material.ARROW, "&#48ab76Previous Page", false,
+                    List.of("&7Go to page &f" + safePage + "&7.")));
+        }
+
+        inv.setItem(49, TextUtil.makeIcon(Material.BARRIER, "&cClose", false,
+                List.of("&7Close the warps menu.")));
 
         if (safePage + 1 < totalPages) {
-            inv.setItem(51, TextUtil.makeIcon(Material.SPECTRAL_ARROW, "&#48ab76Next Page", false,
+            inv.setItem(50, TextUtil.makeIcon(Material.ARROW, "&#48ab76Next Page", false,
                     List.of("&7Go to page &f" + (safePage + 2) + "&7.")));
         }
 
-        inv.setItem(53, TextUtil.makeIcon(Material.PAPER,
-                "&#7db597Page " + (safePage + 1) + " / " + totalPages,
-                false,
-                List.of("&7Showing &f" + list.size() + " &7warps.")));
+        if (screen != WarpGuiHolder.Screen.HISTORY) {
+            inv.setItem(52, TextUtil.makeIcon(Material.HOPPER, "&#48ab76Sort: &#7db597" + effectiveSort.getLabel(), false,
+                    List.of(
+                            "&7Current: &f" + effectiveSort.getLabel(),
+                            "&7Next: &#7db597" + effectiveSort.next().getLabel(),
+                            "",
+                            "&#7db597Click here &fto cycle sort!"
+                    )));
+        }
+
+        inv.setItem(53, TextUtil.makeIcon(Material.ENDER_PEARL, "&#48ab76My Warps", false,
+                List.of("&7View and manage your own warps.", "", "&#7db597Click here &fto open!")));
 
         player.openInventory(inv);
     }
 
-    // ---- Item Builder ----
+    // ---- Warp Item Builder (1:1 Details) ----
 
-    private ItemStack buildWarpItem(Player viewer, PlayerWarp warp, boolean showSponsorDetails) {
+    private ItemStack buildWarpItem(Player viewer, PlayerWarp warp, boolean showSponsorDetails, boolean isDailySpotlight) {
         ItemStack stack = warps.resolveBaseIcon(warp);
         ItemMeta meta = stack.getItemMeta();
         if (meta == null) return stack;
@@ -338,6 +375,8 @@ public class WarpGuiManager implements Listener {
         StringBuilder title = new StringBuilder();
         if (showSponsorDetails && warp.isSponsorActive()) {
             title.append("&e★ ");
+        } else if (isDailySpotlight) {
+            title.append("&#7db597✦ ");
         }
         title.append("&#48ab76").append(warp.getName());
         if (warp.isLocked()) title.append(" &c[Locked]");
@@ -349,31 +388,47 @@ public class WarpGuiManager implements Listener {
         List<String> lore = new ArrayList<>();
         if (showSponsorDetails && warp.isSponsorActive()) {
             long remSec = Math.max(0L, (warp.getSponsorExpiresAt() - System.currentTimeMillis()) / 1000L);
-            lore.add("&eSponsored Warp &8• &7Ends in &#7db597" + TextUtil.formatDuration(remSec));
+            lore.add("&eSponsored Warp &8• &7Available in &#7db597" + TextUtil.formatDuration(remSec));
             if (warp.getSponsorMessage() != null && !warp.getSponsorMessage().isBlank()) {
                 lore.addAll(TextUtil.wrapLines(warp.getSponsorMessage(), 38, "&f"));
             }
             lore.add("");
+        } else if (isDailySpotlight) {
+            lore.add("&#7db597Daily Featured Warp");
+            lore.add("");
         }
 
-        lore.add("&7Owner: &f" + warp.getOwnerName());
-        lore.add("&7Category: &#7db597" + warp.getCategory().getDisplayName());
-        lore.add("&7Visits: &f" + String.format(Locale.US, "%,d", warp.getVisits()));
+        if (warp.isBanned(viewer.getUniqueId()) && !warp.isOwner(viewer.getUniqueId())) {
+            lore.add("&cYou are banned from this warp.");
+            lore.add("");
+        }
 
         if (warp.getRatingCount() > 0) {
-            lore.add(String.format(Locale.US, "&7Rating: &e★ %.1f &8(%d)", warp.getAverageRating(), warp.getRatingCount()));
+            lore.add(String.format(Locale.US, "&7Rating: &e%.1f/5★ &8(%d ratings)", warp.getAverageRating(), warp.getRatingCount()));
         } else {
             lore.add("&7Rating: &8No ratings yet");
         }
+        lore.add("&7Monthly Visits: &#7db597" + String.format(Locale.US, "%,d", warp.getMonthlyVisits()));
+        lore.add("&7Total Visits: &f" + String.format(Locale.US, "%,d", warp.getVisits()));
+        lore.add("&7Owner: &f" + warp.getOwnerName());
+        lore.add("&7Category: &#7db597" + warp.getCategory().getDisplayName());
+        lore.add(String.format(Locale.US, "&7Location: &f%s, %d, %d, %d",
+                TextUtil.prettyWorld(warp.getWorld()),
+                (int) Math.floor(warp.getX()),
+                (int) Math.floor(warp.getY()),
+                (int) Math.floor(warp.getZ())));
 
-        if (warp.getCost() > 0) {
+        if (warp.getCreatedAt() > 0) {
+            lore.add("&7Created: &f" + DATE_FMT.format(Instant.ofEpochMilli(warp.getCreatedAt())));
+        }
+
+        if (plugin.getConfig().getBoolean("general.allow-warp-cost", false) && warp.getCost() > 0) {
             lore.add("&7Entry Fee: &#48ab76" + plugin.getHooks().formatMoney(warp.getCost()));
         }
-        lore.add("&7World: &f" + TextUtil.prettyWorld(warp.getWorld()));
 
         if (warp.getDescription() != null && !warp.getDescription().isBlank()) {
             lore.add("");
-            lore.addAll(TextUtil.wrapLines(warp.getDescription(), 38, "&7"));
+            lore.addAll(TextUtil.wrapLines(warp.getDescription(), 38, "&f"));
         }
 
         lore.add("");
@@ -381,10 +436,14 @@ public class WarpGuiManager implements Listener {
         if (warps.canManage(viewer, warp)) {
             lore.add("&#7db597Right-Click &fto manage warp");
         } else {
-            lore.add("&#7db597Right-Click &fto rate warp");
+            lore.add("&#7db597Right-Click &fto rate / favourite");
         }
         boolean isFav = warp.isFavouritedBy(viewer.getUniqueId());
-        lore.add("&#7db597Shift-Click &fto " + (isFav ? "remove from favourites" : "add to favourites"));
+        lore.add("&#7db597Shift-Left &fto " + (isFav ? "remove from favourites" : "add to favourites"));
+
+        if (showSponsorDetails && warp.isSponsorActive() && viewer.hasPermission("pw.admin.sponsor")) {
+            lore.add("&cShift-Right &7to cancel sponsor (admin refund)");
+        }
 
         meta.lore(TextUtil.lore(lore));
         if (showSponsorDetails && warp.isSponsorActive()) {
@@ -395,24 +454,14 @@ public class WarpGuiManager implements Listener {
         return stack;
     }
 
-    private void fillEvergreenBorder(Inventory inv, boolean fillInside) {
+    private void fillHubBackdrop(Inventory inv) {
         ItemStack greenPane = makePane(Material.GREEN_STAINED_GLASS_PANE);
         ItemStack grayPane = makePane(Material.GRAY_STAINED_GLASS_PANE);
-
-        if (fillInside) {
-            for (int i = 0; i < 54; i++) {
-                boolean isTopOrBottom = i < 9 || i >= 45;
-                boolean isEdge = (i % 9 == 0) || (i % 9 == 8);
-                inv.setItem(i, (isTopOrBottom || isEdge) ? greenPane : grayPane);
-            }
-        } else {
-            for (int i = 0; i < 54; i++) {
-                int row = i / 9;
-                int col = i % 9;
-                if (row == 0 || row == 5 || col == 0 || col == 8) {
-                    inv.setItem(i, (row == 0 || row == 5) ? greenPane : grayPane);
-                }
-            }
+        for (int i = 0; i < 54; i++) {
+            int row = i / 9;
+            int col = i % 9;
+            boolean isBorder = row == 0 || row == 5 || col == 0 || col == 8;
+            inv.setItem(i, isBorder ? greenPane : grayPane);
         }
     }
 
@@ -446,10 +495,19 @@ public class WarpGuiManager implements Listener {
         int slot = event.getSlot();
         ClickType click = event.getClick();
 
-        // Warp item click (both Hub sponsors & Browser grid)
         PlayerWarp clickedWarp = holder.getWarpSlots().get(slot);
         if (clickedWarp != null) {
             playClick(player);
+            // Admin Shift+Right-Click on sponsored warp in Hub -> cancel sponsor with refund
+            if (holder.getScreen() == WarpGuiHolder.Screen.HUB
+                    && click == ClickType.SHIFT_RIGHT
+                    && clickedWarp.isSponsorActive()
+                    && player.hasPermission("pw.admin.sponsor")) {
+                WarpManager.ActionResult r = warps.cancelSponsorWithRefund(player, clickedWarp);
+                player.sendMessage(TextUtil.color(TextUtil.PREFIX + r.message()));
+                openHub(player);
+                return;
+            }
             if (click.isShiftClick()) {
                 boolean added = warps.toggleFavourite(player, clickedWarp);
                 player.sendMessage(TextUtil.color(TextUtil.PREFIX + (added
@@ -480,21 +538,30 @@ public class WarpGuiManager implements Listener {
     }
 
     private void handleHubClick(Player player, WarpGuiHolder holder, int slot) {
-        // Categories
+        if (slot == 0) {
+            playClick(player);
+            player.closeInventory();
+            return;
+        }
         for (WarpCategory cat : WarpCategory.values()) {
             if (cat.getHubSlot() == slot) {
                 playClick(player);
-                openBrowser(player, WarpGuiHolder.Screen.CATEGORY, cat, WarpSort.VISITS, null, 0);
+                openBrowser(player, WarpGuiHolder.Screen.CATEGORY, cat, WarpSort.MONTHLY_VISITS, null, 0);
                 return;
             }
         }
         if (slot == 4) {
             playClick(player);
-            openBrowser(player, WarpGuiHolder.Screen.ALL, null, WarpSort.VISITS, null, 0);
+            openBrowser(player, WarpGuiHolder.Screen.ALL, null, WarpSort.MONTHLY_VISITS, null, 0);
+            return;
+        }
+        if (slot == 8) {
+            playClick(player);
+            player.closeInventory();
+            teleportRandomWarp(player);
             return;
         }
 
-        // Empty sponsor slot
         Integer sponsorSlot = holder.getEmptySponsorSlots().get(slot);
         if (sponsorSlot != null) {
             playClick(player);
@@ -503,7 +570,6 @@ public class WarpGuiManager implements Listener {
             return;
         }
 
-        // Shortcuts
         String cmd = holder.getShortcutCommands().get(slot);
         if (cmd != null) {
             playClick(player);
@@ -513,31 +579,22 @@ public class WarpGuiManager implements Listener {
         }
 
         switch (slot) {
-            case 29 -> {
+            case 45 -> {
                 playClick(player);
                 openBrowser(player, WarpGuiHolder.Screen.MY_WARPS, null, WarpSort.ALPHABETICAL, null, 0);
             }
-            case 30 -> {
-                playClick(player);
-                openBrowser(player, WarpGuiHolder.Screen.FAVOURITES, null, WarpSort.VISITS, null, 0);
-            }
-            case 31 -> {
+            case 48 -> {
                 playClick(player);
                 player.closeInventory();
                 plugin.getDialogManager().openSearchDialog(player, null);
             }
-            case 32 -> {
-                playClick(player);
-                openBrowser(player, WarpGuiHolder.Screen.HISTORY, null, WarpSort.VISITS, null, 0);
-            }
-            case 33 -> {
-                playClick(player);
-                player.closeInventory();
-                teleportRandomWarp(player);
-            }
             case 49 -> {
                 playClick(player);
-                player.closeInventory();
+                openBrowser(player, WarpGuiHolder.Screen.FAVOURITES, null, WarpSort.MONTHLY_VISITS, null, 0);
+            }
+            case 50 -> {
+                playClick(player);
+                openBrowser(player, WarpGuiHolder.Screen.HISTORY, null, WarpSort.MONTHLY_VISITS, null, 0);
             }
         }
     }
@@ -548,25 +605,7 @@ public class WarpGuiManager implements Listener {
                 playClick(player);
                 openHub(player);
             }
-            case 47 -> {
-                if (holder.getPage() > 0) {
-                    playClick(player);
-                    openBrowser(player, holder.getScreen(), holder.getCategory(), holder.getSort(),
-                            holder.getSearchQuery(), holder.getPage() - 1);
-                }
-            }
-            case 48 -> {
-                if (holder.getScreen() != WarpGuiHolder.Screen.HISTORY) {
-                    playClick(player);
-                    openBrowser(player, holder.getScreen(), holder.getCategory(), holder.getSort().next(),
-                            holder.getSearchQuery(), 0);
-                }
-            }
-            case 49 -> {
-                playClick(player);
-                player.closeInventory();
-            }
-            case 50 -> {
+            case 46 -> {
                 playClick(player);
                 if (click.isRightClick() && holder.getSearchQuery() != null) {
                     openBrowser(player, holder.getCategory() != null ? WarpGuiHolder.Screen.CATEGORY : WarpGuiHolder.Screen.ALL,
@@ -576,12 +615,34 @@ public class WarpGuiManager implements Listener {
                     plugin.getDialogManager().openSearchDialog(player, holder.getCategory());
                 }
             }
-            case 51 -> {
+            case 48 -> {
+                if (holder.getPage() > 0) {
+                    playClick(player);
+                    openBrowser(player, holder.getScreen(), holder.getCategory(), holder.getSort(),
+                            holder.getSearchQuery(), holder.getPage() - 1);
+                }
+            }
+            case 49 -> {
+                playClick(player);
+                player.closeInventory();
+            }
+            case 50 -> {
                 if (holder.getPage() + 1 < holder.getTotalPages()) {
                     playClick(player);
                     openBrowser(player, holder.getScreen(), holder.getCategory(), holder.getSort(),
                             holder.getSearchQuery(), holder.getPage() + 1);
                 }
+            }
+            case 52 -> {
+                if (holder.getScreen() != WarpGuiHolder.Screen.HISTORY) {
+                    playClick(player);
+                    openBrowser(player, holder.getScreen(), holder.getCategory(), holder.getSort().next(),
+                            holder.getSearchQuery(), 0);
+                }
+            }
+            case 53 -> {
+                playClick(player);
+                openBrowser(player, WarpGuiHolder.Screen.MY_WARPS, null, WarpSort.ALPHABETICAL, null, 0);
             }
         }
     }

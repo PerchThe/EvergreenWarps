@@ -66,6 +66,10 @@ public class WarpPapiExpansion extends PlaceholderExpansion {
             int limit = warps.getWarpLimit(p);
             return limit == Integer.MAX_VALUE ? "∞" : String.valueOf(limit);
         }
+        if (lower.startsWith("monthly_visits_")) {
+            Optional<PlayerWarp> opt = warps.getWarp(params.substring("monthly_visits_".length()));
+            return opt.map(w -> String.valueOf(w.getMonthlyVisits())).orElse("0");
+        }
         if (lower.startsWith("visits_")) {
             Optional<PlayerWarp> opt = warps.getWarp(params.substring("visits_".length()));
             return opt.map(w -> String.valueOf(w.getVisits())).orElse("0");

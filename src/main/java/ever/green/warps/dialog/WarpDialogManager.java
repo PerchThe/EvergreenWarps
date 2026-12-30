@@ -107,10 +107,10 @@ public class WarpDialogManager {
                 ? String.format(Locale.US, "&e★ %.1f &7(%d)", warp.getAverageRating(), warp.getRatingCount())
                 : "&7No ratings";
         String summary = "&7Category: &#7db597" + warp.getCategory().getDisplayName()
-                + " &8• &7Visits: &f" + String.format(Locale.US, "%,d", warp.getVisits())
-                + " &8• &7Rating: " + ratingText
-                + "\n&7World: &f" + TextUtil.prettyWorld(warp.getWorld())
-                + " &8• &7Fee: &#48ab76" + (warp.getCost() > 0 ? plugin.getHooks().formatMoney(warp.getCost()) : "Free")
+                + " &8• &7Monthly: &#7db597" + String.format(Locale.US, "%,d", warp.getMonthlyVisits())
+                + " &8• &7Total: &f" + String.format(Locale.US, "%,d", warp.getVisits())
+                + "\n&7Rating: " + ratingText
+                + " &8• &7World: &f" + TextUtil.prettyWorld(warp.getWorld())
                 + (warp.isSponsorActive() ? " &8• &e★ Sponsored (#" + warp.getSponsorSlot() + ")" : "");
         bodies.add(DialogBody.plainMessage(TextUtil.color(summary), 330));
 
@@ -232,15 +232,17 @@ public class WarpDialogManager {
                 }, cb))
                 .build());
 
-        buttons.add(ActionButton.builder(TextUtil.color("&#7db597Entry Fee: &f" + (warp.getCost() > 0 ? plugin.getHooks().formatMoney(warp.getCost()) : "Free")))
-                .tooltip(TextUtil.color("&#48ab76Teleport Entry Fee\n&7Charge visitors a fee paid to you.\n\n&#7db597Click here &fto change!"))
-                .width(154)
-                .action(DialogAction.customClick((res, aud) -> {
-                    if (aud instanceof Player p) {
-                        Bukkit.getScheduler().runTask(plugin, () -> openSetCostDialog(p, warp, null));
-                    }
-                }, cb))
-                .build());
+        if (plugin.getConfig().getBoolean("general.allow-warp-cost", false)) {
+            buttons.add(ActionButton.builder(TextUtil.color("&#7db597Entry Fee: &f" + (warp.getCost() > 0 ? plugin.getHooks().formatMoney(warp.getCost()) : "Free")))
+                    .tooltip(TextUtil.color("&#48ab76Teleport Entry Fee\n&7Charge visitors a fee paid to you.\n\n&#7db597Click here &fto change!"))
+                    .width(154)
+                    .action(DialogAction.customClick((res, aud) -> {
+                        if (aud instanceof Player p) {
+                            Bukkit.getScheduler().runTask(plugin, () -> openSetCostDialog(p, warp, null));
+                        }
+                    }, cb))
+                    .build());
+        }
 
         buttons.add(ActionButton.builder(TextUtil.color("&#7db597Manage Bans &8(&f" + warp.getBanned().size() + "&8)"))
                 .tooltip(TextUtil.color("&#48ab76Warp Bans\n&7Banned players cannot visit or rate your warp.\n\n&#7db597Click here &fto manage bans!"))
@@ -334,7 +336,7 @@ public class WarpDialogManager {
             bodies.add(DialogBody.plainMessage(TextUtil.color(status), 320));
         }
 
-        int maxLen = plugin.getConfig().getInt("general.max-description-length", 140);
+        int maxLen = plugin.getConfig().getInt("general.max-description-length", 50);
         TextDialogInput input = DialogInput.text("desc", TextUtil.color("&#48ab76Warp Description"))
                 .width(300)
                 .maxLength(maxLen)
@@ -496,10 +498,10 @@ public class WarpDialogManager {
                                     if (q == null || q.isBlank()) {
                                         plugin.getGuiManager().openBrowser(p,
                                                 scopedCategory != null ? WarpGuiHolder.Screen.CATEGORY : WarpGuiHolder.Screen.ALL,
-                                                scopedCategory, WarpSort.VISITS, null, 0);
+                                                scopedCategory, WarpSort.MONTHLY_VISITS, null, 0);
                                     } else {
                                         plugin.getGuiManager().openBrowser(p, WarpGuiHolder.Screen.SEARCH,
-                                                scopedCategory, WarpSort.VISITS, q.trim(), 0);
+                                                scopedCategory, WarpSort.MONTHLY_VISITS, q.trim(), 0);
                                     }
                                 });
                             }
@@ -685,7 +687,7 @@ public class WarpDialogManager {
 
         TextDialogInput input = DialogInput.text("password", TextUtil.color("&#48ab76New Password"))
                 .width(260)
-                .maxLength(32)
+                .maxLength(plugin.getConfig().getInt("general.max-password-length", 15))
                 .initial(warp.hasPassword() ? warp.getPassword() : "")
                 .build();
 

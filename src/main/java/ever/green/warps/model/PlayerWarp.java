@@ -32,6 +32,7 @@ public class PlayerWarp {
     private boolean whitelistEnabled;
     private String password;
     private int visits;
+    private int monthlyVisits;
     private long createdAt;
 
     // Sponsor state
@@ -51,7 +52,7 @@ public class PlayerWarp {
                       String description, WarpCategory category, String iconMaterial,
                       byte[] iconBytes, String legacyIconBase64, double cost,
                       boolean locked, boolean whitelistEnabled, String password,
-                      int visits, long createdAt) {
+                      int visits, int monthlyVisits, long createdAt) {
         this.id = id;
         this.name = name;
         this.ownerUuid = ownerUuid;
@@ -72,6 +73,7 @@ public class PlayerWarp {
         this.whitelistEnabled = whitelistEnabled;
         this.password = password;
         this.visits = visits;
+        this.monthlyVisits = monthlyVisits;
         this.createdAt = createdAt;
     }
 
@@ -139,7 +141,12 @@ public class PlayerWarp {
 
     public int getVisits() { return visits; }
     public void setVisits(int visits) { this.visits = Math.max(0, visits); }
-    public void incrementVisits() { this.visits++; }
+    public int getMonthlyVisits() { return monthlyVisits; }
+    public void setMonthlyVisits(int monthlyVisits) { this.monthlyVisits = Math.max(0, monthlyVisits); }
+    public void incrementVisits() {
+        this.visits++;
+        this.monthlyVisits++;
+    }
 
     public long getCreatedAt() { return createdAt; }
 

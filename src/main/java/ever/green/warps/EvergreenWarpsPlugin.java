@@ -85,8 +85,12 @@ public class EvergreenWarpsPlugin extends JavaPlugin {
             papiExpansion.register();
         }
 
-        // Periodic sponsor expiry check (every 60 seconds)
-        Bukkit.getScheduler().runTaskTimer(this, () -> warpManager.expireFinishedSponsors(), 20L * 60, 20L * 60);
+        // Periodic sponsor expiry, daily spotlight refresh, and 30-day monthly visits check (every 60 seconds)
+        Bukkit.getScheduler().runTaskTimer(this, () -> {
+            warpManager.expireFinishedSponsors();
+            warpManager.refreshDailySpotlight(false);
+            warpManager.checkMonthlyVisitsPurge();
+        }, 20L * 60, 20L * 60);
 
         // Periodic SquareMap marker refresh
         long mapIntervalSec = Math.max(30L, getConfig().getLong("map-markers.update-interval-seconds", 120L));

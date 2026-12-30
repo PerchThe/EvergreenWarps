@@ -21,8 +21,11 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import java.util.Optional;
 
 /**
- * Supports [Warp] / [pw] signs on standing, wall, and hanging signs,
- * plus updates owner display names on join.
+ * Supports BOTH:
+ * 1. Existing live Olzie PlayerWarps signs ("WARP TO" on line 2, "<warp>" on line 3)
+ *    and creating signs with line 1 = "warp" / "[Warp]" / "[pw]" + line 2 = "<warp>".
+ * 2. Works on standing, wall, and hanging signs (front & back sides).
+ * 3. Updates warp owner display names on join.
  */
 public class WarpSignListener implements Listener {
 
@@ -42,7 +45,10 @@ public class WarpSignListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onSignChange(SignChangeEvent event) {
         String line0 = PlainTextComponentSerializer.plainText().serialize(event.line(0)).trim();
-        if (!line0.equalsIgnoreCase("[Warp]") && !line0.equalsIgnoreCase("[pw]") && !line0.equalsIgnoreCase("[PlayerWarp]")) {
+        if (!line0.equalsIgnoreCase("warp")
+                && !line0.equalsIgnoreCase("[Warp]")
+                && !line0.equalsIgnoreCase("[pw]")
+                && !line0.equalsIgnoreCase("[PlayerWarp]")) {
             return;
         }
         String warpName = PlainTextComponentSerializer.plainText().serialize(event.line(1)).trim();
@@ -57,8 +63,11 @@ public class WarpSignListener implements Listener {
             return;
         }
         PlayerWarp warp = opt.get();
-        event.line(0, TextUtil.color("&8[&#48ab76Warp&8]"));
-        event.line(1, TextUtil.color("&#7db597" + warp.getName()));
+        // Match Evergreen's clean live sign layout (blank, WARP TO, <warp>, blank)
+        event.line(0, TextUtil.color(""));
+        event.line(1, TextUtil.color("&fWARP TO"));
+        event.line(2, TextUtil.color("&#48ab76" + warp.getName()));
+        event.line(3, TextUtil.color(""));
         player.sendMessage(TextUtil.color(TextUtil.PREFIX + "Created warp sign for &#48ab76" + warp.getName() + "&f!"));
     }
 
@@ -69,7 +78,6 @@ public class WarpSignListener implements Listener {
         if (block == null || !(block.getState() instanceof Sign sign)) return;
         if (event.getPlayer().isSneaking()) return;
 
-        // Check both front and back sides (works on standing, wall, and hanging signs)
         String warpName = extractWarpFromSide(sign.getSide(Side.FRONT));
         if (warpName == null) {
             warpName = extractWarpFromSide(sign.getSide(Side.BACK));
@@ -86,11 +94,18 @@ public class WarpSignListener implements Listener {
     }
 
     private static String extractWarpFromSide(SignSide side) {
-        String header = PlainTextComponentSerializer.plainText().serialize(side.line(0)).trim();
-        if (!header.equalsIgnoreCase("[Warp]") && !header.equalsIgnoreCase("[pw]") && !header.equalsIgnoreCase("[PlayerWarp]")) {
-            return null;
+        String l0 = PlainTextComponentSerializer.plainText().serialize(side.line(0)).trim();
+        String l1 = PlainTextComponentSerializer.plainText().serialize(side.line(1)).trim();
+        String l2 = PlainTextComponentSerializer.plainText().serialize(side.line(2)).trim();
+
+        // Format A: Live Olzie / Evergreen sign ("", "WARP TO", "<warp>", "")
+        if (l1.equalsIgnoreCase("WARP TO") && !l2.isEmpty()) {
+            return l2;
         }
-        String target = PlainTextComponentSerializer.plainText().serialize(side.line(1)).trim();
-        return target.isEmpty() ? null : target;
+        // Format B: Classic "[Warp]" / "[pw]" on line 0, "<warp>" on line 1
+        if ((l0.equalsIgnoreCase("[Warp]") || l0.equalsIgnoreCase("[pw]") || l0.equalsIgnoreCase("[PlayerWarp]")) && !l1.isEmpty()) {
+            return l1;
+        }
+        return null;
     }
 }

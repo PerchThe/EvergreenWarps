@@ -67,6 +67,7 @@ public class WarpDatabase implements AutoCloseable {
                     whitelist_enabled INTEGER NOT NULL DEFAULT 0,
                     password TEXT,
                     visits INTEGER NOT NULL DEFAULT 0,
+                    monthly_visits INTEGER NOT NULL DEFAULT 0,
                     created_at INTEGER NOT NULL,
                     sponsor_slot INTEGER NOT NULL DEFAULT 0,
                     sponsor_started_at INTEGER NOT NULL DEFAULT 0,
@@ -132,6 +133,18 @@ public class WarpDatabase implements AutoCloseable {
                 );
             """);
 
+            st.execute("""
+                CREATE TABLE IF NOT EXISTS plugin_meta (
+                    meta_key TEXT PRIMARY KEY,
+                    meta_value TEXT NOT NULL
+                );
+            """);
+
+            // Schema upgrade safeguard for existing DBs
+            try {
+                st.execute("ALTER TABLE warps ADD COLUMN monthly_visits INTEGER NOT NULL DEFAULT 0;");
+            } catch (SQLException ignored) {}
+
             st.execute("CREATE INDEX IF NOT EXISTS idx_warps_owner ON warps(owner_uuid);");
             st.execute("CREATE INDEX IF NOT EXISTS idx_warps_category ON warps(category);");
             st.execute("CREATE INDEX IF NOT EXISTS idx_history_player ON warp_history(player_uuid, visited_at DESC);");
@@ -176,6 +189,7 @@ public class WarpDatabase implements AutoCloseable {
                         rs.getInt("whitelist_enabled") != 0,
                         rs.getString("password"),
                         rs.getInt("visits"),
+                        rs.getInt("monthly_visits"),
                         rs.getLong("created_at")
                 );
                 int spSlot = rs.getInt("sponsor_slot");
@@ -249,9 +263,9 @@ public class WarpDatabase implements AutoCloseable {
             INSERT INTO warps (
                 name, owner_uuid, owner_name, world, x, y, z, yaw, pitch,
                 description, category, icon_material, icon_bytes, legacy_icon_base64,
-                cost, locked, whitelist_enabled, password, visits, created_at,
+                cost, locked, whitelist_enabled, password, visits, monthly_visits, created_at,
                 sponsor_slot, sponsor_started_at, sponsor_expires_at, sponsor_message
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """;
         try (PreparedStatement ps = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             bindWarpFields(ps, warp);
@@ -272,13 +286,13 @@ public class WarpDatabase implements AutoCloseable {
             UPDATE warps SET
                 name=?, owner_uuid=?, owner_name=?, world=?, x=?, y=?, z=?, yaw=?, pitch=?,
                 description=?, category=?, icon_material=?, icon_bytes=?, legacy_icon_base64=?,
-                cost=?, locked=?, whitelist_enabled=?, password=?, visits=?, created_at=?,
+                cost=?, locked=?, whitelist_enabled=?, password=?, visits=?, monthly_visits=?, created_at=?,
                 sponsor_slot=?, sponsor_started_at=?, sponsor_expires_at=?, sponsor_message=?
             WHERE id=?
         """;
         try (PreparedStatement ps = connection.prepareStatement(sql)) {
             bindWarpFields(ps, warp);
-            ps.setInt(25, warp.getId());
+            ps.setInt(26, warp.getId());
             ps.executeUpdate();
         }
     }
@@ -303,11 +317,12 @@ public class WarpDatabase implements AutoCloseable {
         ps.setInt(17, warp.isWhitelistEnabled() ? 1 : 0);
         setNullableString(ps, 18, warp.getPassword());
         ps.setInt(19, warp.getVisits());
-        ps.setLong(20, warp.getCreatedAt());
-        ps.setInt(21, warp.getSponsorSlot());
-        ps.setLong(22, warp.getSponsorStartedAt());
-        ps.setLong(23, warp.getSponsorExpiresAt());
-        setNullableString(ps, 24, warp.getSponsorMessage());
+        ps.setInt(20, warp.getMonthlyVisits());
+        ps.setLong(21, warp.getCreatedAt());
+        ps.setInt(22, warp.getSponsorSlot());
+        ps.setLong(23, warp.getSponsorStartedAt());
+        ps.setLong(24, warp.getSponsorExpiresAt());
+        setNullableString(ps, 25, warp.getSponsorMessage());
     }
 
     private static void setNullableString(PreparedStatement ps, int idx, String val) throws SQLException {
@@ -426,6 +441,30 @@ public class WarpDatabase implements AutoCloseable {
             ps.setString(1, playerUuid.toString());
             ps.setString(2, name != null ? name : "Unknown");
             ps.setLong(3, sponsorCooldownUntil);
+            ps.executeUpdate();
+        }
+    }
+
+    public synchronized void resetAllMonthlyVisits() throws SQLException {
+        try (Statement st = connection.createStatement()) {
+            st.executeUpdate("UPDATE warps SET monthly_visits = 0;");
+        }
+    }
+
+    public synchronized String getMeta(String key) throws SQLException {
+        try (PreparedStatement ps = connection.prepareStatement("SELECT meta_value FROM plugin_meta WHERE meta_key=?")) {
+            ps.setString(1, key);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getString(1) : null;
+            }
+        }
+    }
+
+    public synchronized void setMeta(String key, String value) throws SQLException {
+        try (PreparedStatement ps = connection.prepareStatement(
+                "INSERT OR REPLACE INTO plugin_meta (meta_key, meta_value) VALUES (?, ?)")) {
+            ps.setString(1, key);
+            ps.setString(2, value != null ? value : "");
             ps.executeUpdate();
         }
     }

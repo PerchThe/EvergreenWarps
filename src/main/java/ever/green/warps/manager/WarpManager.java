@@ -26,11 +26,11 @@ import org.bukkit.inventory.meta.SkullMeta;
 import org.bukkit.permissions.PermissionAttachmentInfo;
 
 import java.sql.SQLException;
+import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -42,7 +42,8 @@ import java.util.logging.Level;
 import java.util.regex.Pattern;
 
 /**
- * Core warp registry, business logic, caching, teleportation, and async persistence.
+ * Core warp registry, business logic, caching, daily spotlight, monthly visit resets,
+ * teleportation (with unsafe double-click confirm), and async persistence.
  */
 public class WarpManager implements EvergreenWarpsAPI {
 
@@ -54,7 +55,8 @@ public class WarpManager implements EvergreenWarpsAPI {
 
     public record SponsorSlotConfig(int slot, double price, long durationSeconds, int guiSlot) {}
 
-    private static final Pattern VALID_NAME = Pattern.compile("^[A-Za-z0-9_!@#$.\\-+]{1,32}$");
+    // Matches all existing Evergreen warp names (including !, ', -, ., _)
+    private static final Pattern VALID_NAME = Pattern.compile("^[A-Za-z0-9_!@#$.'\\-+]{1,32}$");
 
     private final EvergreenWarpsPlugin plugin;
     private final WarpDatabase database;
@@ -65,7 +67,12 @@ public class WarpManager implements EvergreenWarpsAPI {
     private final Map<UUID, Long> sponsorCooldowns = new ConcurrentHashMap<>();
     private final Map<UUID, Long> teleportCooldowns = new ConcurrentHashMap<>();
     private final Map<String, Long> visitCooldowns = new ConcurrentHashMap<>();
+    private final Map<String, Long> unsafeConfirms = new ConcurrentHashMap<>();
     private final Map<UUID, List<Integer>> recentHistoryCache = new ConcurrentHashMap<>();
+
+    // Daily 7-warp random spotlight (1:1 with live category.yml leaderboard)
+    private volatile List<Integer> dailySpotlightIds = List.of();
+    private volatile long dailySpotlightUpdatedAt = 0L;
 
     public WarpManager(EvergreenWarpsPlugin plugin, WarpDatabase database, PluginHooks hooks) {
         this.plugin = plugin;
@@ -86,6 +93,9 @@ public class WarpManager implements EvergreenWarpsAPI {
         }
         sponsorCooldowns.putAll(database.loadSponsorCooldowns());
         expireFinishedSponsors();
+        loadDailySpotlightMeta();
+        refreshDailySpotlight(false);
+        checkMonthlyVisitsPurge();
     }
 
     // ---- EvergreenWarpsAPI implementation ----
@@ -118,11 +128,24 @@ public class WarpManager implements EvergreenWarpsAPI {
 
     @Override
     public List<PlayerWarp> getWarpsByCategory(WarpCategory category) {
+        boolean hideLocked = plugin.getConfig().getBoolean("general.hide-locked-warps", true);
         List<PlayerWarp> out = new ArrayList<>();
         for (PlayerWarp w : byId.values()) {
-            if (w.getCategory() == category) out.add(w);
+            if (w.getCategory() != category) continue;
+            if (hideLocked && w.isLocked()) continue;
+            out.add(w);
         }
         return out;
+    }
+
+    public int getPublicWarpCount() {
+        boolean hideLocked = plugin.getConfig().getBoolean("general.hide-locked-warps", true);
+        int count = 0;
+        for (PlayerWarp w : byId.values()) {
+            if (hideLocked && w.isLocked()) continue;
+            count++;
+        }
+        return count;
     }
 
     @Override
@@ -185,6 +208,126 @@ public class WarpManager implements EvergreenWarpsAPI {
         return Optional.ofNullable(bestPreferred != null ? bestPreferred : bestAny);
     }
 
+    public List<Map.Entry<PlayerWarp, Double>> findNearbyWarps(Location origin, Player viewer, double radius) {
+        if (origin == null || origin.getWorld() == null) return List.of();
+        String worldName = origin.getWorld().getName();
+        double maxDistSq = radius * radius;
+        List<Map.Entry<PlayerWarp, Double>> out = new ArrayList<>();
+        for (PlayerWarp w : byId.values()) {
+            if (!w.getWorld().equalsIgnoreCase(worldName)) continue;
+            if (w.isLocked() && (viewer == null || !canManage(viewer, w))) continue;
+            double dx = w.getX() - origin.getX();
+            double dy = w.getY() - origin.getY();
+            double dz = w.getZ() - origin.getZ();
+            double distSq = dx * dx + dy * dy + dz * dz;
+            if (distSq <= maxDistSq) {
+                out.add(new AbstractMap.SimpleImmutableEntry<>(w, Math.sqrt(distSq)));
+            }
+        }
+        out.sort(Comparator.comparingDouble(Map.Entry::getValue));
+        return out;
+    }
+
+    // ---- Daily Random Spotlight (1:1 with live category.yml leaderboard) ----
+
+    private void loadDailySpotlightMeta() {
+        try {
+            String ts = database.getMeta("daily_spotlight_updated_at");
+            String ids = database.getMeta("daily_spotlight_ids");
+            if (ts != null && !ts.isBlank()) {
+                dailySpotlightUpdatedAt = Long.parseLong(ts.trim());
+            }
+            if (ids != null && !ids.isBlank()) {
+                List<Integer> parsed = new ArrayList<>();
+                for (String part : ids.split(",")) {
+                    try {
+                        int id = Integer.parseInt(part.trim());
+                        if (byId.containsKey(id)) parsed.add(id);
+                    } catch (NumberFormatException ignored) {}
+                }
+                dailySpotlightIds = parsed;
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    public void refreshDailySpotlight(boolean force) {
+        if (!plugin.getConfig().getBoolean("daily-spotlight.enabled", true)) return;
+        long intervalMs = Math.max(1L, plugin.getConfig().getLong("daily-spotlight.update-hours", 24L)) * 3_600_000L;
+        int slotsCount = plugin.getConfig().getIntegerList("daily-spotlight.gui-slots").size();
+        if (slotsCount <= 0) slotsCount = 7;
+
+        long now = System.currentTimeMillis();
+        if (!force && !dailySpotlightIds.isEmpty() && (now - dailySpotlightUpdatedAt) < intervalMs) {
+            return;
+        }
+
+        List<PlayerWarp> eligible = new ArrayList<>();
+        for (PlayerWarp w : byId.values()) {
+            if (w.isLocked() || w.hasPassword() || w.isWhitelistEnabled() || w.isSponsorActive()) continue;
+            eligible.add(w);
+        }
+        Collections.shuffle(eligible);
+        List<Integer> picked = new ArrayList<>();
+        for (int i = 0; i < Math.min(slotsCount, eligible.size()); i++) {
+            picked.add(eligible.get(i).getId());
+        }
+        dailySpotlightIds = picked;
+        dailySpotlightUpdatedAt = now;
+
+        String joined = String.join(",", picked.stream().map(String::valueOf).toList());
+        runAsync(() -> {
+            try {
+                database.setMeta("daily_spotlight_ids", joined);
+                database.setMeta("daily_spotlight_updated_at", String.valueOf(now));
+            } catch (SQLException ignored) {}
+        });
+    }
+
+    public List<PlayerWarp> getDailySpotlightWarps() {
+        List<PlayerWarp> out = new ArrayList<>();
+        for (int id : dailySpotlightIds) {
+            PlayerWarp w = byId.get(id);
+            if (w != null && !w.isLocked()) out.add(w);
+        }
+        return out;
+    }
+
+    // ---- Monthly Visits Automatic Reset ----
+
+    public void checkMonthlyVisitsPurge() {
+        int days = plugin.getConfig().getInt("general.monthly-visits-purge-days", 30);
+        if (days <= 0) return;
+        try {
+            String raw = database.getMeta("last_monthly_purge_at");
+            long now = System.currentTimeMillis();
+            if (raw == null || raw.isBlank()) {
+                database.setMeta("last_monthly_purge_at", String.valueOf(now));
+                return;
+            }
+            long last = Long.parseLong(raw.trim());
+            long intervalMs = days * 86_400_000L;
+            if (now - last >= intervalMs) {
+                purgeMonthlyVisitsNow();
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    public void purgeMonthlyVisitsNow() {
+        long now = System.currentTimeMillis();
+        for (PlayerWarp w : byId.values()) {
+            w.setMonthlyVisits(0);
+        }
+        runAsync(() -> {
+            try {
+                database.resetAllMonthlyVisits();
+                database.setMeta("last_monthly_purge_at", String.valueOf(now));
+            } catch (SQLException e) {
+                plugin.getLogger().log(Level.WARNING, "Failed to purge monthly visits", e);
+            }
+        });
+        plugin.getLogger().info("Reset monthly warp visits for all " + byId.size() + " warps.");
+    }
+
     // ---- Permission & Limit helpers ----
 
     public int getWarpLimit(Player player) {
@@ -239,9 +382,9 @@ public class WarpManager implements EvergreenWarpsAPI {
             return ActionResult.error("Please provide a warp name.");
         }
         String name = rawName.trim();
-        int maxLen = plugin.getConfig().getInt("general.max-name-length", 24);
+        int maxLen = plugin.getConfig().getInt("general.max-name-length", 30);
         if (name.length() > maxLen || !VALID_NAME.matcher(name).matches()) {
-            return ActionResult.error("Warp names must be 1–" + maxLen + " characters (letters, numbers, _, -, !, .).");
+            return ActionResult.error("Warp names must be 1–" + maxLen + " characters (letters, numbers, _, -, ', !, .).");
         }
         if (byNameLower.containsKey(name.toLowerCase(Locale.ROOT))) {
             return ActionResult.error("A warp named &#7db597" + name + " &falready exists.");
@@ -280,7 +423,7 @@ public class WarpManager implements EvergreenWarpsAPI {
                 loc.getWorld().getName(), loc.getX(), loc.getY(), loc.getZ(),
                 loc.getYaw(), loc.getPitch(),
                 null, WarpCategory.OTHERS, null, null, null,
-                0.0, false, false, null, 0, System.currentTimeMillis()
+                0.0, false, false, null, 0, 0, System.currentTimeMillis()
         );
 
         EvergreenWarpCreateEvent event = new EvergreenWarpCreateEvent(player, warp);
@@ -326,6 +469,25 @@ public class WarpManager implements EvergreenWarpsAPI {
         return ActionResult.success("Deleted warp &#48ab76" + warp.getName() + "&f.");
     }
 
+    public int removeAllByOwner(CommandSender remover, OfflinePlayer target) {
+        List<PlayerWarp> owned = getWarpsByOwner(target.getUniqueId());
+        for (PlayerWarp w : owned) {
+            deleteWarp(remover, w);
+        }
+        return owned.size();
+    }
+
+    public int transferAllByOwner(CommandSender actor, OfflinePlayer fromOwner, OfflinePlayer toOwner) {
+        List<PlayerWarp> owned = getWarpsByOwner(fromOwner.getUniqueId());
+        String newName = toOwner.getName() != null ? toOwner.getName() : toOwner.getUniqueId().toString().substring(0, 8);
+        for (PlayerWarp w : owned) {
+            w.setOwnerUuid(toOwner.getUniqueId());
+            w.setOwnerName(newName);
+            saveWarpAsync(w);
+        }
+        return owned.size();
+    }
+
     public ActionResult relocateWarp(Player player, PlayerWarp warp) {
         if (!canManage(player, warp)) return ActionResult.error("You don't own that warp.");
         Location loc = player.getLocation();
@@ -349,7 +511,7 @@ public class WarpManager implements EvergreenWarpsAPI {
         if (!canManage(player, warp)) return ActionResult.error("You don't own that warp.");
         if (newName == null || newName.isBlank()) return ActionResult.error("Please enter a new name.");
         String clean = newName.trim();
-        int maxLen = plugin.getConfig().getInt("general.max-name-length", 24);
+        int maxLen = plugin.getConfig().getInt("general.max-name-length", 30);
         if (clean.length() > maxLen || !VALID_NAME.matcher(clean).matches()) {
             return ActionResult.error("Warp names must be 1–" + maxLen + " valid characters.");
         }
@@ -382,7 +544,7 @@ public class WarpManager implements EvergreenWarpsAPI {
     }
 
     public void setDescription(PlayerWarp warp, String desc) {
-        int maxLen = plugin.getConfig().getInt("general.max-description-length", 140);
+        int maxLen = plugin.getConfig().getInt("general.max-description-length", 50);
         if (desc != null && desc.length() > maxLen) {
             desc = desc.substring(0, maxLen);
         }
@@ -421,6 +583,10 @@ public class WarpManager implements EvergreenWarpsAPI {
     }
 
     public void setPassword(PlayerWarp warp, String password) {
+        int maxLen = plugin.getConfig().getInt("general.max-password-length", 15);
+        if (password != null && password.length() > maxLen) {
+            password = password.substring(0, maxLen);
+        }
         warp.setPassword(password);
         saveWarpAsync(warp);
     }
@@ -533,6 +699,11 @@ public class WarpManager implements EvergreenWarpsAPI {
         if (warp.isOwner(player.getUniqueId())) {
             return ActionResult.error("You cannot rate your own warp.");
         }
+        if (plugin.getConfig().getBoolean("general.block-altaccount-rating", true)
+                && player.hasPermission("altaccount")
+                && !player.hasPermission("pw.admin.bypass")) {
+            return ActionResult.error("Alt accounts are not allowed to rate warps.");
+        }
         if (plugin.getConfig().getBoolean("general.block-banned-from-rating", true)
                 && warp.isBanned(player.getUniqueId())
                 && !player.hasPermission("pw.admin.bypass")) {
@@ -564,12 +735,18 @@ public class WarpManager implements EvergreenWarpsAPI {
             try {
                 int slot = Integer.parseInt(key);
                 double price = sec.getDouble(key + ".price", 250.0);
-                long dur = sec.getLong(key + ".duration-seconds", 302400L);
+                long dur = sec.getLong(key + ".duration-seconds", 604800L);
                 int guiSlot = sec.getInt(key + ".gui-slot", 18 + slot);
                 out.put(slot, new SponsorSlotConfig(slot, price, dur, guiSlot));
             } catch (NumberFormatException ignored) {}
         }
         return out;
+    }
+
+    public long getSponsorCooldownRemainingSeconds(UUID playerUuid) {
+        long until = sponsorCooldowns.getOrDefault(playerUuid, 0L);
+        long now = System.currentTimeMillis();
+        return until > now ? (until - now) / 1000L : 0L;
     }
 
     public ActionResult purchaseSponsor(Player player, PlayerWarp warp, int slot, String sponsorMessage) {
@@ -596,11 +773,9 @@ public class WarpManager implements EvergreenWarpsAPI {
             if (ownedActive >= maxPerPlayer) {
                 return ActionResult.error("You already have an active sponsored warp.");
             }
-            long cdUntil = sponsorCooldowns.getOrDefault(player.getUniqueId(), 0L);
-            long now = System.currentTimeMillis();
-            if (cdUntil > now) {
-                String rem = TextUtil.formatDuration((cdUntil - now) / 1000L);
-                return ActionResult.error("You can sponsor another warp in &#7db597" + rem + "&f.");
+            long remSec = getSponsorCooldownRemainingSeconds(player.getUniqueId());
+            if (remSec > 0) {
+                return ActionResult.error("You can sponsor another warp in &#7db597" + TextUtil.formatDuration(remSec) + "&f.");
             }
             if (!hooks.hasBalance(player, cfg.price())) {
                 return ActionResult.error("You need &#7db597" + hooks.formatMoney(cfg.price()) + " &fto purchase this sponsor slot.");
@@ -612,7 +787,7 @@ public class WarpManager implements EvergreenWarpsAPI {
 
         long now = System.currentTimeMillis();
         long expires = now + (cfg.durationSeconds() * 1000L);
-        int maxMsg = plugin.getConfig().getInt("general.max-sponsor-message-length", 100);
+        int maxMsg = plugin.getConfig().getInt("general.max-sponsor-message-length", 64);
         String cleanMsg = (sponsorMessage == null || sponsorMessage.isBlank()) ? null : sponsorMessage.trim();
         if (cleanMsg != null && cleanMsg.length() > maxMsg) cleanMsg = cleanMsg.substring(0, maxMsg);
 
@@ -631,6 +806,27 @@ public class WarpManager implements EvergreenWarpsAPI {
         return ActionResult.success("Sponsored &#48ab76" + warp.getName() + " &fin slot &#7db597#" + slot + " &ffor &#7db597" + TextUtil.formatDuration(cfg.durationSeconds()) + "&f!", warp);
     }
 
+    public ActionResult cancelSponsorWithRefund(CommandSender actor, PlayerWarp warp) {
+        if (!warp.isSponsorActive()) {
+            return ActionResult.error("That warp does not have an active sponsor slot.");
+        }
+        int slot = warp.getSponsorSlot();
+        warp.clearSponsor();
+        saveWarpAsync(warp);
+
+        boolean refund = plugin.getConfig().getBoolean("sponsors.cancel-refund", true);
+        if (refund) {
+            SponsorSlotConfig cfg = getSponsorSlotConfigs().get(slot);
+            if (cfg != null && cfg.price() > 0) {
+                OfflinePlayer owner = Bukkit.getOfflinePlayer(warp.getOwnerUuid());
+                hooks.deposit(owner, cfg.price());
+                return ActionResult.success("Removed sponsor from &#48ab76" + warp.getName()
+                        + " &fand refunded &#7db597" + hooks.formatMoney(cfg.price()) + " &fto &f" + warp.getOwnerName() + "&f.", warp);
+            }
+        }
+        return ActionResult.success("Removed sponsor from &#48ab76" + warp.getName() + "&f.", warp);
+    }
+
     public void removeSponsor(PlayerWarp warp) {
         warp.clearSponsor();
         saveWarpAsync(warp);
@@ -646,7 +842,13 @@ public class WarpManager implements EvergreenWarpsAPI {
         }
     }
 
-    // ---- Teleportation ----
+    // ---- Teleportation (with 1:1 Unsafe Double-Click Confirmation) ----
+
+    public boolean isLocationSafe(PlayerWarp warp) {
+        Location loc = warp.toBukkitLocation();
+        if (loc == null) return false;
+        return ensureSafeLocation(loc) != null;
+    }
 
     public boolean teleportPlayer(Player player, PlayerWarp warp, String providedPassword) {
         if (!player.hasPermission("pw.teleport") && !player.hasPermission("pw.use") && !player.hasPermission("pw.admin")) {
@@ -672,8 +874,8 @@ public class WarpManager implements EvergreenWarpsAPI {
             }
         }
 
-        Location target = warp.toBukkitLocation();
-        if (target == null) {
+        Location rawTarget = warp.toBukkitLocation();
+        if (rawTarget == null) {
             player.sendMessage(TextUtil.color(TextUtil.PREFIX + "The world &#7db597" + warp.getWorld() + " &fis not currently loaded."));
             return false;
         }
@@ -688,15 +890,28 @@ public class WarpManager implements EvergreenWarpsAPI {
             teleportCooldowns.put(player.getUniqueId(), now);
         }
 
+        Location target = rawTarget;
         if (plugin.getConfig().getBoolean("general.safe-teleport-check", true) && !bypass) {
-            target = ensureSafeLocation(target);
-            if (target == null) {
-                player.sendMessage(TextUtil.color(TextUtil.PREFIX + "The warp &#7db597" + warp.getName() + " &fappears unsafe right now (lava, void, or obstructed)."));
-                return false;
+            Location safe = ensureSafeLocation(rawTarget);
+            if (safe == null) {
+                long confirmSec = plugin.getConfig().getLong("general.unsafe-confirm-seconds", 5L);
+                String confirmKey = player.getUniqueId() + ":" + warp.getId();
+                long now = System.currentTimeMillis();
+                Long prev = unsafeConfirms.get(confirmKey);
+                if (prev == null || (now - prev) > confirmSec * 1000L) {
+                    unsafeConfirms.put(confirmKey, now);
+                    player.sendMessage(TextUtil.color(TextUtil.PREFIX + "&c" + warp.getName()
+                            + " appears unsafe! &fClick or run &#7db597/w " + warp.getName()
+                            + " &fagain within " + confirmSec + "s to teleport anyway."));
+                    return false;
+                }
+                unsafeConfirms.remove(confirmKey);
+            } else {
+                target = safe;
             }
         }
 
-        double cost = warp.getCost();
+        double cost = plugin.getConfig().getBoolean("general.allow-warp-cost", false) ? warp.getCost() : 0.0;
         if (cost > 0 && !bypass) {
             if (!hooks.hasBalance(player, cost)) {
                 player.sendMessage(TextUtil.color(TextUtil.PREFIX + "You need &#7db597" + hooks.formatMoney(cost) + " &fto visit &#48ab76" + warp.getName() + "&f."));
@@ -725,7 +940,6 @@ public class WarpManager implements EvergreenWarpsAPI {
 
                 player.sendMessage(TextUtil.color(TextUtil.PREFIX + "Successfully teleported to &#48ab76" + warp.getName() + "&f!"));
 
-                // Subtle foot-level Evergreen sparkles & soft chime (respecting PerchExtras prefs)
                 if (hooks.shouldShowTeleportParticles(player)) {
                     Location footLoc = finalTarget.clone().add(0, 0.35, 0);
                     player.spawnParticle(Particle.END_ROD, footLoc, 10, 0.35, 0.2, 0.35, 0.02);
@@ -734,7 +948,6 @@ public class WarpManager implements EvergreenWarpsAPI {
                     player.playSound(finalTarget, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.45f, 1.35f);
                 }
 
-                // Visit counter with anti-spam cooldown
                 if (!warp.isOwner(player.getUniqueId())) {
                     long visitCd = plugin.getConfig().getLong("general.visit-cooldown-seconds", 60L) * 1000L;
                     String visitKey = player.getUniqueId() + ":" + warp.getId();
@@ -745,7 +958,6 @@ public class WarpManager implements EvergreenWarpsAPI {
                         saveWarpAsync(warp);
                     }
 
-                    // Notify online owner
                     Player owner = Bukkit.getPlayer(warp.getOwnerUuid());
                     if (owner != null && owner.isOnline() && owner.hasPermission("pw.warp.notify")) {
                         owner.sendMessage(TextUtil.color(TextUtil.PREFIX + "&#7db597" + player.getName()
@@ -753,7 +965,6 @@ public class WarpManager implements EvergreenWarpsAPI {
                     }
                 }
 
-                // Record visited history
                 recordHistory(player.getUniqueId(), warp.getId());
             });
         });
@@ -770,8 +981,14 @@ public class WarpManager implements EvergreenWarpsAPI {
         if (isHazard(feet.getType()) || isHazard(head.getType()) || isHazard(below.getType())) {
             return null;
         }
+        if (below.getType().isAir()) {
+            // Check 1 block further down (stairs/slabs/carpets or standing slightly above floor)
+            Block below2 = below.getRelative(0, -1, 0);
+            if (below2.getType().isAir() || isHazard(below2.getType())) {
+                return null;
+            }
+        }
         if (feet.getType().isSolid() || head.getType().isSolid()) {
-            // Try nudging up 1 block if head-space opens up
             Block upFeet = feet.getRelative(0, 1, 0);
             Block upHead = feet.getRelative(0, 2, 0);
             if (!upFeet.getType().isSolid() && !upHead.getType().isSolid()
@@ -824,8 +1041,11 @@ public class WarpManager implements EvergreenWarpsAPI {
     public List<PlayerWarp> queryWarps(WarpCategory category, String searchQuery,
                                        UUID onlyOwner, UUID onlyFavouritedBy, WarpSort sort) {
         String q = (searchQuery == null || searchQuery.isBlank()) ? null : searchQuery.trim().toLowerCase(Locale.ROOT);
+        boolean hideLocked = onlyOwner == null && plugin.getConfig().getBoolean("general.hide-locked-warps", true);
+
         List<PlayerWarp> out = new ArrayList<>();
         for (PlayerWarp w : byId.values()) {
+            if (hideLocked && w.isLocked()) continue;
             if (category != null && w.getCategory() != category) continue;
             if (onlyOwner != null && !w.isOwner(onlyOwner)) continue;
             if (onlyFavouritedBy != null && !w.isFavouritedBy(onlyFavouritedBy)) continue;
@@ -833,14 +1053,20 @@ public class WarpManager implements EvergreenWarpsAPI {
             out.add(w);
         }
 
-        WarpSort effective = sort != null ? sort : WarpSort.VISITS;
+        WarpSort effective = sort != null ? sort : WarpSort.MONTHLY_VISITS;
         switch (effective) {
+            case MONTHLY_VISITS -> out.sort(Comparator.comparingInt(PlayerWarp::getMonthlyVisits).reversed()
+                    .thenComparingInt(PlayerWarp::getVisits).reversed()
+                    .thenComparing(PlayerWarp::getName, String.CASE_INSENSITIVE_ORDER));
             case VISITS -> out.sort(Comparator.comparingInt(PlayerWarp::getVisits).reversed()
                     .thenComparing(PlayerWarp::getName, String.CASE_INSENSITIVE_ORDER));
             case RATING -> out.sort(Comparator.comparingDouble(PlayerWarp::getAverageRating).reversed()
                     .thenComparingInt(PlayerWarp::getRatingCount).reversed()
                     .thenComparingInt(PlayerWarp::getVisits).reversed());
+            case FAVOURITES -> out.sort(Comparator.comparingInt(PlayerWarp::getFavouriteCount).reversed()
+                    .thenComparingInt(PlayerWarp::getVisits).reversed());
             case NEWEST -> out.sort(Comparator.comparingLong(PlayerWarp::getCreatedAt).reversed());
+            case OLDEST -> out.sort(Comparator.comparingLong(PlayerWarp::getCreatedAt));
             case ALPHABETICAL -> out.sort(Comparator.comparing(PlayerWarp::getName, String.CASE_INSENSITIVE_ORDER));
             case RANDOM -> Collections.shuffle(out);
         }
