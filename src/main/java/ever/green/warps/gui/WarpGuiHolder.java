@@ -21,6 +21,7 @@ public class WarpGuiHolder implements InventoryHolder {
         ALL,
         CATEGORY,
         MY_WARPS,
+        PLAYER_WARPS,
         FAVOURITES,
         HISTORY,
         SEARCH
@@ -33,6 +34,8 @@ public class WarpGuiHolder implements InventoryHolder {
     private final String searchQuery;
     private final int page;
     private final int totalPages;
+    private java.util.UUID viewOwnerUuid;
+    private String viewOwnerName;
 
     private final Map<Integer, PlayerWarp> warpSlots = new HashMap<>();
     private final Map<Integer, Integer> emptySponsorSlots = new HashMap<>();
@@ -63,6 +66,13 @@ public class WarpGuiHolder implements InventoryHolder {
     public String getSearchQuery() { return searchQuery; }
     public int getPage() { return page; }
     public int getTotalPages() { return totalPages; }
+
+    public java.util.UUID getViewOwnerUuid() { return viewOwnerUuid; }
+    public String getViewOwnerName() { return viewOwnerName; }
+    public void setViewOwner(java.util.UUID uuid, String name) {
+        this.viewOwnerUuid = uuid;
+        this.viewOwnerName = name;
+    }
 
     public Map<Integer, PlayerWarp> getWarpSlots() { return warpSlots; }
     public Map<Integer, Integer> getEmptySponsorSlots() { return emptySponsorSlots; }

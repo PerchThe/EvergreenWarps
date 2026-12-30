@@ -331,10 +331,12 @@ public class WarpManager implements EvergreenWarpsAPI {
     // ---- Permission & Limit helpers ----
 
     public int getWarpLimit(Player player) {
-        if (player.hasPermission("pw.admin.bypass") || player.hasPermission("pw.limit.*")) {
+        if (player.hasPermission("pw.admin.bypass")
+                || player.hasPermission("pw.admin.*")
+                || player.hasPermission("pw.limit.*")) {
             return Integer.MAX_VALUE;
         }
-        int best = plugin.getConfig().getInt("general.default-warp-limit", 1);
+        int best = plugin.getConfig().getInt("general.default-warp-limit", 0);
         for (PermissionAttachmentInfo info : player.getEffectivePermissions()) {
             if (!info.getValue()) continue;
             String perm = info.getPermission().toLowerCase(Locale.ROOT);
@@ -353,7 +355,54 @@ public class WarpManager implements EvergreenWarpsAPI {
     public boolean canManage(Player player, PlayerWarp warp) {
         return warp.isOwner(player.getUniqueId())
                 || player.hasPermission("pw.admin")
+                || player.hasPermission("pw.admin.*")
                 || player.hasPermission("pw.admin.bypass");
+    }
+
+    public boolean isSponsorAdmin(Player player) {
+        return player.hasPermission("pw.admin.sponsor")
+                || player.hasPermission("pw.admin.delsponsor")
+                || player.hasPermission("pw.admin.*");
+    }
+
+    public Optional<UUID> resolveOwnerUuidByName(String ownerName) {
+        if (ownerName == null || ownerName.isBlank()) return Optional.empty();
+        String clean = ownerName.trim();
+        Player online = Bukkit.getPlayerExact(clean);
+        if (online != null) return Optional.of(online.getUniqueId());
+        for (PlayerWarp w : byId.values()) {
+            if (w.getOwnerName().equalsIgnoreCase(clean)) {
+                return Optional.of(w.getOwnerUuid());
+            }
+        }
+        OfflinePlayer op = Bukkit.getOfflinePlayer(clean);
+        if (op.hasPlayedBefore()) return Optional.of(op.getUniqueId());
+        return Optional.empty();
+    }
+
+    public String resolveOwnerDisplayName(UUID uuid, String fallback) {
+        Player online = Bukkit.getPlayer(uuid);
+        if (online != null) return online.getName();
+        for (PlayerWarp w : byId.values()) {
+            if (w.isOwner(uuid)) return w.getOwnerName();
+        }
+        OfflinePlayer op = Bukkit.getOfflinePlayer(uuid);
+        if (op.getName() != null) return op.getName();
+        return fallback != null ? fallback : uuid.toString().substring(0, 8);
+    }
+
+    public int purgeWorld(CommandSender actor, String worldName) {
+        if (worldName == null || worldName.isBlank()) return 0;
+        List<PlayerWarp> toRemove = new ArrayList<>();
+        for (PlayerWarp w : byId.values()) {
+            if (w.getWorld().equalsIgnoreCase(worldName.trim())) {
+                toRemove.add(w);
+            }
+        }
+        for (PlayerWarp w : toRemove) {
+            deleteWarp(actor, w);
+        }
+        return toRemove.size();
     }
 
     public String checkAccess(Player player, PlayerWarp warp) {
@@ -375,8 +424,9 @@ public class WarpManager implements EvergreenWarpsAPI {
     // ---- Warp lifecycle ----
 
     public ActionResult createWarp(Player player, String rawName) {
-        if (!player.hasPermission("pw.set") && !player.hasPermission("pw.admin")) {
-            return ActionResult.error("You don't have permission to create warps.");
+        int limit = getWarpLimit(player);
+        if (limit <= 0) {
+            return ActionResult.error("You need &#48ab76Cassia &frank or higher to create player warps.");
         }
         if (rawName == null || rawName.isBlank()) {
             return ActionResult.error("Please provide a warp name.");
@@ -401,7 +451,6 @@ public class WarpManager implements EvergreenWarpsAPI {
         }
 
         int current = getWarpsByOwner(player.getUniqueId()).size();
-        int limit = getWarpLimit(player);
         if (current >= limit) {
             return ActionResult.error("You have reached your warp limit (&#7db597" + current + "/" + limit + "&f).");
         }
@@ -767,7 +816,7 @@ public class WarpManager implements EvergreenWarpsAPI {
             return ActionResult.error("Sponsor slot #" + slot + " is already occupied by &#7db597" + active.get(slot).getName() + "&f.");
         }
 
-        if (!player.hasPermission("pw.admin.sponsor")) {
+        if (!isSponsorAdmin(player)) {
             int maxPerPlayer = plugin.getConfig().getInt("sponsors.per-player-limit", 1);
             long ownedActive = active.values().stream().filter(w -> w.isOwner(player.getUniqueId())).count();
             if (ownedActive >= maxPerPlayer) {
@@ -795,7 +844,7 @@ public class WarpManager implements EvergreenWarpsAPI {
         saveWarpAsync(warp);
 
         long cdSec = plugin.getConfig().getLong("sponsors.player-cooldown-seconds", 601200L);
-        if (cdSec > 0 && !player.hasPermission("pw.admin.sponsor")) {
+        if (cdSec > 0 && !isSponsorAdmin(player)) {
             long cdUntil = now + (cdSec * 1000L);
             sponsorCooldowns.put(player.getUniqueId(), cdUntil);
             runAsync(() -> {
@@ -851,7 +900,11 @@ public class WarpManager implements EvergreenWarpsAPI {
     }
 
     public boolean teleportPlayer(Player player, PlayerWarp warp, String providedPassword) {
-        if (!player.hasPermission("pw.teleport") && !player.hasPermission("pw.use") && !player.hasPermission("pw.admin")) {
+        if (!player.hasPermission("pw.warp")
+                && !player.hasPermission("pw.teleport")
+                && !player.hasPermission("pw.use")
+                && !player.hasPermission("pw.admin")
+                && !player.hasPermission("pw.admin.*")) {
             player.sendMessage(TextUtil.color(TextUtil.PREFIX + "You don't have permission to teleport to warps."));
             return false;
         }
@@ -862,8 +915,11 @@ public class WarpManager implements EvergreenWarpsAPI {
             return false;
         }
 
-        boolean bypass = warp.isOwner(player.getUniqueId()) || player.hasPermission("pw.admin.bypass");
-        if (warp.hasPassword() && !bypass) {
+        boolean bypass = warp.isOwner(player.getUniqueId())
+                || player.hasPermission("pw.admin.bypass")
+                || player.hasPermission("pw.admin.*");
+        boolean bypassPassword = bypass || player.hasPermission("pw.admin.password");
+        if (warp.hasPassword() && !bypassPassword) {
             if (providedPassword == null) {
                 plugin.getDialogManager().openPasswordPrompt(player, warp);
                 return false;

@@ -16,8 +16,8 @@ softdepend:
 commands:
   warp:
     description: Open Evergreen Warps or teleport to a player warp
-    aliases: [w, pw, pwarp, warps, playerwarps, wapr]
-    usage: /w [warp|set|remove|manage|my|fav|rate|ban|unban|search|rtp|near|category|history|admin]
+    aliases: [w, pw, pwarp, playerwarps, wapr]
+    usage: /w [warp|set|remove|manage|my|fav|rate|ban|unban|search|rtp|near|category|history|help|admin]
   categorizewarp:
     description: Open the Evergreen Warp Category dialog
     usage: /categorizewarp <warp>
@@ -26,11 +26,20 @@ permissions:
   pw.use:
     description: Base permission to use EvergreenWarps
     default: true
-  pw.teleport:
+  pw.warp:
     description: Teleport to player warps
     default: true
+  pw.teleport:
+    description: Teleport to player warps (alias of pw.warp)
+    default: true
+  pw.open:
+    description: Open EvergreenWarps menus
+    default: true
+  pw.warp.sign:
+    description: Create [Warp] / warp signs
+    default: true
   pw.set:
-    description: Create player warps
+    description: Create player warps (subject to pw.limit.<#>)
     default: true
   pw.remove:
     description: Remove own player warps
@@ -38,8 +47,11 @@ permissions:
   pw.rate:
     description: Rate player warps
     default: true
-  pw.favorite:
+  pw.favourite:
     description: Favourite player warps
+    default: true
+  pw.favorite:
+    description: Favourite player warps (US alias)
     default: true
   pw.ban:
     description: Ban players from own warps
@@ -47,6 +59,16 @@ permissions:
   pw.warp.notify:
     description: Receive notifications when players visit your warp
     default: true
+  pw.admin.*:
+    description: Grants all EvergreenWarps admin permissions
+    default: op
+    children:
+      pw.admin: true
+      pw.admin.bypass: true
+      pw.admin.sponsor: true
+      pw.admin.delsponsor: true
+      pw.admin.password: true
+      pw.admin.notify: true
   pw.admin:
     description: Full EvergreenWarps admin access
     default: op
@@ -54,5 +76,14 @@ permissions:
     description: Bypass warp bans, whitelists, locks, passwords, and limits
     default: op
   pw.admin.sponsor:
-    description: Manage and remove active sponsor warps
+    description: Manage and cancel active sponsor warps
+    default: op
+  pw.admin.delsponsor:
+    description: Cancel active sponsor warps with refund (alias of pw.admin.sponsor)
+    default: op
+  pw.admin.password:
+    description: Bypass warp passwords (e.g. Helper rank)
+    default: op
+  pw.admin.notify:
+    description: Admin warp notifications
     default: op

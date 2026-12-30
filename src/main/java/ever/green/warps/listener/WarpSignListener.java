@@ -53,6 +53,12 @@ public class WarpSignListener implements Listener {
         }
         String warpName = PlainTextComponentSerializer.plainText().serialize(event.line(1)).trim();
         Player player = event.getPlayer();
+        if (!player.hasPermission("pw.warp.sign")
+                && !player.hasPermission("pw.admin")
+                && !player.hasPermission("pw.admin.*")) {
+            player.sendMessage(TextUtil.color(TextUtil.PREFIX + "&cYou don't have permission to create warp signs."));
+            return;
+        }
         if (warpName.isEmpty()) {
             player.sendMessage(TextUtil.color(TextUtil.PREFIX + "Put a warp name on line 2 of the sign."));
             return;

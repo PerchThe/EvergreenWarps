@@ -108,7 +108,7 @@ public class WarpGuiManager implements Listener {
 
         // Row 2 (slots 19..25): 7 Sponsor Slots (1:1 live $250 / 7 days)
         Map<Integer, PlayerWarp> activeSponsors = warps.getActiveSponsors();
-        long playerSponsorCd = player.hasPermission("pw.admin.sponsor")
+        long playerSponsorCd = warps.isSponsorAdmin(player)
                 ? 0L : warps.getSponsorCooldownRemainingSeconds(player.getUniqueId());
 
         for (WarpManager.SponsorSlotConfig cfg : warps.getSponsorSlotConfigs().values()) {
@@ -255,6 +255,63 @@ public class WarpGuiManager implements Listener {
         ));
 
         player.openInventory(inv);
+    }
+
+    public void openPlayerWarps(Player viewer, java.util.UUID ownerUuid, String ownerName, WarpSort sort, int page) {
+        if (viewer.getUniqueId().equals(ownerUuid)) {
+            openBrowser(viewer, WarpGuiHolder.Screen.MY_WARPS, null, sort != null ? sort : WarpSort.ALPHABETICAL, null, page);
+            return;
+        }
+        WarpSort effectiveSort = sort != null ? sort : WarpSort.ALPHABETICAL;
+        boolean showLocked = viewer.hasPermission("pw.admin") || viewer.hasPermission("pw.admin.*") || viewer.hasPermission("pw.admin.bypass");
+        List<PlayerWarp> allOwned = warps.queryWarps(null, null, ownerUuid, null, effectiveSort);
+        List<PlayerWarp> list = showLocked ? allOwned : allOwned.stream().filter(w -> !w.isLocked()).toList();
+
+        int totalPages = Math.max(1, (int) Math.ceil((double) list.size() / BROWSER_PAGE_SIZE));
+        int safePage = Math.max(0, Math.min(page, totalPages - 1));
+        String title = "&8• &#48ab76" + truncate(ownerName, 16) + "'s Warps &8(&f" + (safePage + 1) + "&8/&f" + totalPages + "&8)";
+
+        WarpGuiHolder holder = new WarpGuiHolder(WarpGuiHolder.Screen.PLAYER_WARPS, null, effectiveSort, null, safePage, totalPages);
+        holder.setViewOwner(ownerUuid, ownerName);
+        Inventory inv = Bukkit.createInventory(holder, 54, TextUtil.color(title));
+        holder.setInventory(inv);
+
+        ItemStack greenPane = makePane(Material.GREEN_STAINED_GLASS_PANE);
+        ItemStack grayPane = makePane(Material.GRAY_STAINED_GLASS_PANE);
+        for (int i = 45; i < 54; i++) {
+            inv.setItem(i, (i % 2 == 0) ? grayPane : greenPane);
+        }
+
+        int start = safePage * BROWSER_PAGE_SIZE;
+        if (list.isEmpty()) {
+            inv.setItem(22, TextUtil.makeIcon(Material.DEAD_BUSH, "&#7db597No Warps Found", false,
+                    List.of("&7" + ownerName + " has no public warps right now.")));
+        } else {
+            for (int i = 0; i < BROWSER_PAGE_SIZE && (start + i) < list.size(); i++) {
+                PlayerWarp w = list.get(start + i);
+                inv.setItem(i, buildWarpItem(viewer, w, false, false));
+                holder.getWarpSlots().put(i, w);
+            }
+        }
+
+        inv.setItem(45, TextUtil.makeIcon(Material.BOOK, "&#7db597Back to Hub", false,
+                List.of("&7Return to the main Player Warps menu.")));
+        if (safePage > 0) {
+            inv.setItem(48, TextUtil.makeIcon(Material.ARROW, "&#48ab76Previous Page", false,
+                    List.of("&7Go to page &f" + safePage + "&7.")));
+        }
+        inv.setItem(49, TextUtil.makeIcon(Material.BARRIER, "&cClose", false,
+                List.of("&7Close the warps menu.")));
+        if (safePage + 1 < totalPages) {
+            inv.setItem(50, TextUtil.makeIcon(Material.ARROW, "&#48ab76Next Page", false,
+                    List.of("&7Go to page &f" + (safePage + 2) + "&7.")));
+        }
+        inv.setItem(52, TextUtil.makeIcon(Material.HOPPER, "&#48ab76Sort: &#7db597" + effectiveSort.getLabel(), false,
+                List.of("&7Current: &f" + effectiveSort.getLabel(), "&7Next: &#7db597" + effectiveSort.next().getLabel(), "", "&#7db597Click here &fto cycle sort!")));
+        inv.setItem(53, TextUtil.makeIcon(Material.ENDER_PEARL, "&#48ab76My Warps", false,
+                List.of("&7View and manage your own warps.")));
+
+        viewer.openInventory(inv);
     }
 
     // ---- Paginated Browser Menu (45 warps/page, 1:1 capacity) ----
@@ -441,7 +498,7 @@ public class WarpGuiManager implements Listener {
         boolean isFav = warp.isFavouritedBy(viewer.getUniqueId());
         lore.add("&#7db597Shift-Left &fto " + (isFav ? "remove from favourites" : "add to favourites"));
 
-        if (showSponsorDetails && warp.isSponsorActive() && viewer.hasPermission("pw.admin.sponsor")) {
+        if (showSponsorDetails && warp.isSponsorActive() && warps.isSponsorAdmin(viewer)) {
             lore.add("&cShift-Right &7to cancel sponsor (admin refund)");
         }
 
@@ -502,7 +559,7 @@ public class WarpGuiManager implements Listener {
             if (holder.getScreen() == WarpGuiHolder.Screen.HUB
                     && click == ClickType.SHIFT_RIGHT
                     && clickedWarp.isSponsorActive()
-                    && player.hasPermission("pw.admin.sponsor")) {
+                    && warps.isSponsorAdmin(player)) {
                 WarpManager.ActionResult r = warps.cancelSponsorWithRefund(player, clickedWarp);
                 player.sendMessage(TextUtil.color(TextUtil.PREFIX + r.message()));
                 openHub(player);
@@ -618,8 +675,12 @@ public class WarpGuiManager implements Listener {
             case 48 -> {
                 if (holder.getPage() > 0) {
                     playClick(player);
-                    openBrowser(player, holder.getScreen(), holder.getCategory(), holder.getSort(),
-                            holder.getSearchQuery(), holder.getPage() - 1);
+                    if (holder.getScreen() == WarpGuiHolder.Screen.PLAYER_WARPS && holder.getViewOwnerUuid() != null) {
+                        openPlayerWarps(player, holder.getViewOwnerUuid(), holder.getViewOwnerName(), holder.getSort(), holder.getPage() - 1);
+                    } else {
+                        openBrowser(player, holder.getScreen(), holder.getCategory(), holder.getSort(),
+                                holder.getSearchQuery(), holder.getPage() - 1);
+                    }
                 }
             }
             case 49 -> {
@@ -629,15 +690,23 @@ public class WarpGuiManager implements Listener {
             case 50 -> {
                 if (holder.getPage() + 1 < holder.getTotalPages()) {
                     playClick(player);
-                    openBrowser(player, holder.getScreen(), holder.getCategory(), holder.getSort(),
-                            holder.getSearchQuery(), holder.getPage() + 1);
+                    if (holder.getScreen() == WarpGuiHolder.Screen.PLAYER_WARPS && holder.getViewOwnerUuid() != null) {
+                        openPlayerWarps(player, holder.getViewOwnerUuid(), holder.getViewOwnerName(), holder.getSort(), holder.getPage() + 1);
+                    } else {
+                        openBrowser(player, holder.getScreen(), holder.getCategory(), holder.getSort(),
+                                holder.getSearchQuery(), holder.getPage() + 1);
+                    }
                 }
             }
             case 52 -> {
                 if (holder.getScreen() != WarpGuiHolder.Screen.HISTORY) {
                     playClick(player);
-                    openBrowser(player, holder.getScreen(), holder.getCategory(), holder.getSort().next(),
-                            holder.getSearchQuery(), 0);
+                    if (holder.getScreen() == WarpGuiHolder.Screen.PLAYER_WARPS && holder.getViewOwnerUuid() != null) {
+                        openPlayerWarps(player, holder.getViewOwnerUuid(), holder.getViewOwnerName(), holder.getSort().next(), 0);
+                    } else {
+                        openBrowser(player, holder.getScreen(), holder.getCategory(), holder.getSort().next(),
+                                holder.getSearchQuery(), 0);
+                    }
                 }
             }
             case 53 -> {
@@ -665,6 +734,8 @@ public class WarpGuiManager implements Listener {
     private void reopen(Player player, WarpGuiHolder holder) {
         if (holder.getScreen() == WarpGuiHolder.Screen.HUB) {
             openHub(player);
+        } else if (holder.getScreen() == WarpGuiHolder.Screen.PLAYER_WARPS && holder.getViewOwnerUuid() != null) {
+            openPlayerWarps(player, holder.getViewOwnerUuid(), holder.getViewOwnerName(), holder.getSort(), holder.getPage());
         } else {
             openBrowser(player, holder.getScreen(), holder.getCategory(), holder.getSort(),
                     holder.getSearchQuery(), holder.getPage());

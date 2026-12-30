@@ -2,7 +2,7 @@
 # Theme: Evergreen Green (#48ab76) & Sage (#7db597)
 
 general:
-  default-warp-limit: 1
+  default-warp-limit: 0
   create-cost: 0.0
   allow-warp-cost: false
   teleport-cooldown-seconds: 1

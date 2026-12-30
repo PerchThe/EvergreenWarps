@@ -42,7 +42,7 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
     private static final Set<String> HUB_SINGLE_COMMANDS = Set.of(
             "open", "menu", "hub", "my", "mine", "mywarps", "fav", "favs", "favourite", "favourites",
             "favorite", "favorites", "history", "visited", "visitedwarps", "recent", "search",
-            "rtp", "random", "near", "?"
+            "rtp", "random", "near", "help", "?"
     );
 
     private static final List<String> SUBCOMMANDS = List.of(
@@ -80,9 +80,10 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
         String first = args[0];
         String lower = first.toLowerCase(Locale.ROOT);
 
-        // Admin subcommand (works from console too)
-        if (lower.equals("admin") || lower.equals("removeall") || lower.equals("transferall")) {
-            if (lower.equals("removeall") || lower.equals("transferall")) {
+        // Admin subcommands & legacy console-run admin commands (e.g. MyCommand resourcereset.yml)
+        if (lower.equals("admin") || lower.equals("removeall") || lower.equals("transferall")
+                || lower.equals("reload") || lower.equals("dbexec")) {
+            if (!lower.equals("admin")) {
                 String[] shifted = new String[args.length + 1];
                 shifted[0] = "admin";
                 System.arraycopy(args, 0, shifted, 1, args.length);
@@ -91,8 +92,13 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
             return handleAdmin(sender, args);
         }
 
+        // Console or player `/pw open <menu> [-player <viewer>] [-view <owner>]` (1:1 MyCommand /warps support)
+        if (lower.equals("open") || lower.equals("menu") || lower.equals("hub")) {
+            return handleOpenCommand(sender, args);
+        }
+
         // Console / admin `/w <warp> <onlinePlayer>` teleport support
-        if (args.length == 2 && sender.hasPermission("pw.admin")) {
+        if (args.length == 2 && (sender.hasPermission("pw.admin") || sender.hasPermission("pw.admin.*"))) {
             Optional<PlayerWarp> maybeWarp = warps.getWarp(first);
             Player targetPlayer = Bukkit.getPlayerExact(args[1]);
             if (maybeWarp.isPresent() && targetPlayer != null) {
@@ -118,10 +124,6 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
         }
 
         switch (lower) {
-            case "open", "menu", "hub" -> {
-                handleOpenMenu(player, args.length >= 2 ? args[1] : null);
-                return true;
-            }
             case "shops", "community", "minigames", "others", "other" -> {
                 WarpCategory cat = WarpCategory.fromString(lower);
                 plugin.getGuiManager().openBrowser(player, WarpGuiHolder.Screen.CATEGORY, cat, WarpSort.MONTHLY_VISITS, null, 0);
@@ -577,6 +579,54 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
         }
     }
 
+    private boolean handleOpenCommand(CommandSender sender, String[] args) {
+        String menu = args.length >= 2 && !args[1].startsWith("-") ? args[1] : null;
+        String targetPlayerName = null;
+        String viewOwnerName = null;
+
+        for (int i = 1; i < args.length; i++) {
+            String tok = args[i];
+            if (tok.equalsIgnoreCase("-player") && i + 1 < args.length) {
+                targetPlayerName = args[++i];
+            } else if (tok.equalsIgnoreCase("-view") && i + 1 < args.length) {
+                viewOwnerName = args[++i];
+            }
+        }
+
+        Player viewer;
+        if (targetPlayerName != null) {
+            if (sender instanceof Player p && !p.getName().equalsIgnoreCase(targetPlayerName)
+                    && !sender.hasPermission("pw.admin") && !sender.hasPermission("pw.admin.*")) {
+                sender.sendMessage(TextUtil.color(TextUtil.PREFIX + "&cYou don't have permission to open menus for other players."));
+                return true;
+            }
+            viewer = Bukkit.getPlayerExact(targetPlayerName);
+            if (viewer == null) {
+                sender.sendMessage(TextUtil.color(TextUtil.PREFIX + "Player &#7db597" + targetPlayerName + " &fis not online."));
+                return true;
+            }
+        } else if (sender instanceof Player p) {
+            viewer = p;
+        } else {
+            sender.sendMessage(TextUtil.color(TextUtil.PREFIX + "Specify -player <name> when running from console."));
+            return true;
+        }
+
+        if (viewOwnerName != null && !viewOwnerName.isBlank()) {
+            Optional<UUID> ownerUuid = warps.resolveOwnerUuidByName(viewOwnerName);
+            if (ownerUuid.isEmpty()) {
+                viewer.sendMessage(TextUtil.color(TextUtil.PREFIX + "No player named &#7db597" + viewOwnerName + " &fwas found."));
+                return true;
+            }
+            String display = warps.resolveOwnerDisplayName(ownerUuid.get(), viewOwnerName);
+            plugin.getGuiManager().openPlayerWarps(viewer, ownerUuid.get(), display, WarpSort.ALPHABETICAL, 0);
+            return true;
+        }
+
+        handleOpenMenu(viewer, menu);
+        return true;
+    }
+
     private void handleOpenMenu(Player player, String target) {
         if (target == null || target.isBlank() || target.equalsIgnoreCase("category") || target.equalsIgnoreCase("main") || target.equalsIgnoreCase("hub")) {
             plugin.getGuiManager().openHub(player);
@@ -652,16 +702,39 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
     }
 
     private boolean handleAdmin(CommandSender sender, String[] args) {
-        if (!sender.hasPermission("pw.admin")) {
+        if (!sender.hasPermission("pw.admin") && !sender.hasPermission("pw.admin.*")) {
             sender.sendMessage(TextUtil.color(TextUtil.PREFIX + "&cYou don't have permission to use admin warp commands."));
             return true;
         }
         if (args.length < 2) {
-            sender.sendMessage(TextUtil.color(TextUtil.PREFIX + "Admin: &#7db597reload&f, &#7db597delete <warp>&f, &#7db597removeall <player>&f, &#7db597transferall <old> <new>&f, &#7db597remove-sponsor <warp>&f, &#7db597purge-monthly&f, &#7db597refresh-spotlight&f, &#7db597migrate-playerwarps confirm"));
+            sender.sendMessage(TextUtil.color(TextUtil.PREFIX + "Admin: &#7db597reload&f, &#7db597delete <warp>&f, &#7db597purge-world <world>&f, &#7db597removeall <player>&f, &#7db597transferall <old> <new>&f, &#7db597remove-sponsor <warp>&f, &#7db597purge-monthly&f, &#7db597refresh-spotlight&f, &#7db597migrate-playerwarps confirm"));
             return true;
         }
         String sub = args[1].toLowerCase(Locale.ROOT);
         switch (sub) {
+            case "purge-world" -> {
+                if (args.length < 3) {
+                    sender.sendMessage(TextUtil.color(TextUtil.PREFIX + "Usage: &#7db597/w admin purge-world <world>"));
+                    return true;
+                }
+                int removed = warps.purgeWorld(sender, args[2]);
+                sender.sendMessage(TextUtil.color(TextUtil.PREFIX + "Purged &#48ab76" + removed + " &fwarps in world &#7db597" + args[2] + "&f."));
+            }
+            case "dbexec" -> {
+                // Safe 1:1 compatibility shim for legacy resource-reset scripts:
+                // `pw dbexec delete from playerwarps_warps where world = "resource"`
+                String rest = String.join(" ", Arrays.copyOfRange(args, 2, args.length)).trim();
+                java.util.regex.Matcher m = java.util.regex.Pattern
+                        .compile("(?i)^delete\\s+from\\s+\\w+\\s+where\\s+world\\s*=\\s*[\"']?([A-Za-z0-9_\\-]+)[\"']?;?$")
+                        .matcher(rest);
+                if (m.matches()) {
+                    String world = m.group(1);
+                    int removed = warps.purgeWorld(sender, world);
+                    sender.sendMessage(TextUtil.color(TextUtil.PREFIX + "Purged &#48ab76" + removed + " &fwarps in world &#7db597" + world + "&f."));
+                } else {
+                    sender.sendMessage(TextUtil.color(TextUtil.PREFIX + "&cUnsupported dbexec statement. Use &#7db597/w admin purge-world <world>&c."));
+                }
+            }
             case "reload" -> {
                 plugin.reloadConfig();
                 try {
@@ -823,8 +896,8 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
                     yield filterPrefix(names, args[1]);
                 }
                 case "list", "all" -> filterPrefix(List.of("all", "shops", "community", "minigames", "others"), args[1]);
-                case "admin" -> sender.hasPermission("pw.admin")
-                        ? filterPrefix(List.of("reload", "delete", "removeall", "transferall", "remove-sponsor", "purge-monthly", "refresh-spotlight", "migrate-playerwarps"), args[1])
+                case "admin" -> (sender.hasPermission("pw.admin") || sender.hasPermission("pw.admin.*"))
+                        ? filterPrefix(List.of("reload", "delete", "purge-world", "removeall", "transferall", "remove-sponsor", "purge-monthly", "refresh-spotlight", "migrate-playerwarps"), args[1])
                         : List.of();
                 default -> List.of();
             };
