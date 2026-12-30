@@ -66,7 +66,7 @@ public class WarpGuiManager implements Listener {
 
     public void openHub(Player player) {
         WarpGuiHolder holder = new WarpGuiHolder(WarpGuiHolder.Screen.HUB, null, WarpSort.MONTHLY_VISITS, null, 0, 1);
-        Inventory inv = Bukkit.createInventory(holder, 54, TextUtil.color("&8• &#48ab76Player Warps &8•"));
+        Inventory inv = Bukkit.createInventory(holder, 54, TextUtil.centerGuiTitle("&8• &#48ab76Player Warps &8•"));
         holder.setInventory(inv);
 
         fillHubBackdrop(inv);
@@ -279,11 +279,11 @@ public class WarpGuiManager implements Listener {
 
         int totalPages = Math.max(1, (int) Math.ceil((double) list.size() / BROWSER_PAGE_SIZE));
         int safePage = Math.max(0, Math.min(page, totalPages - 1));
-        String title = "&8• &#48ab76" + truncate(ownerName, 16) + "'s Warps &8(&f" + (safePage + 1) + "&8/&f" + totalPages + "&8)";
+        String title = "&8• &#48ab76" + truncate(ownerName, 14) + "'s Warps &8(&f" + (safePage + 1) + "&8/&f" + totalPages + "&8) •";
 
         WarpGuiHolder holder = new WarpGuiHolder(WarpGuiHolder.Screen.PLAYER_WARPS, null, effectiveSort, null, safePage, totalPages);
         holder.setViewOwner(ownerUuid, ownerName);
-        Inventory inv = Bukkit.createInventory(holder, 54, TextUtil.color(title));
+        Inventory inv = Bukkit.createInventory(holder, 54, TextUtil.centerGuiTitle(title));
         holder.setInventory(inv);
 
         ItemStack greenPane = makePane(Material.GREEN_STAINED_GLASS_PANE);
@@ -342,19 +342,19 @@ public class WarpGuiManager implements Listener {
         int totalPages = Math.max(1, (int) Math.ceil((double) list.size() / BROWSER_PAGE_SIZE));
         int safePage = Math.max(0, Math.min(page, totalPages - 1));
 
-        String pageSuffix = " &8(&f" + (safePage + 1) + "&8/&f" + totalPages + "&8)";
+        String pageSuffix = " &8(&f" + (safePage + 1) + "&8/&f" + totalPages + "&8) •";
         String title = switch (screen) {
             case ALL -> "&8• &#48ab76All Warps" + pageSuffix;
             case CATEGORY -> "&8• &#48ab76" + (category != null ? category.getDisplayName() : "Warps") + pageSuffix;
             case MY_WARPS -> "&8• &#48ab76My Warps" + pageSuffix;
             case FAVOURITES -> "&8• &#48ab76Favourite Warps" + pageSuffix;
             case HISTORY -> "&8• &#48ab76Visited History" + pageSuffix;
-            case SEARCH -> "&8• &#48ab76Search: &f" + truncate(searchQuery, 14) + pageSuffix;
+            case SEARCH -> "&8• &#48ab76Search: &f" + truncate(searchQuery, 12) + pageSuffix;
             default -> "&8• &#48ab76Player Warps" + pageSuffix;
         };
 
         WarpGuiHolder holder = new WarpGuiHolder(screen, category, effectiveSort, searchQuery, safePage, totalPages);
-        Inventory inv = Bukkit.createInventory(holder, 54, TextUtil.color(title));
+        Inventory inv = Bukkit.createInventory(holder, 54, TextUtil.centerGuiTitle(title));
         holder.setInventory(inv);
 
         // Fill bottom navigation bar background (slots 45..53)

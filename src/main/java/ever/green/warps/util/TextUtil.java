@@ -81,13 +81,26 @@ public final class TextUtil {
             char c = plain.charAt(i);
             w += switch (c) {
                 case 'i', '!', '.', ',', ':', ';', '|' -> 2;
-                case '\'', 'l', '`' -> 3;
+                case '\'', 'l', '`', '•' -> 3;
                 case 'I', 't', ' ', '[', ']' -> 4;
                 case '"', '*', '(', ')', '{', '}', '<', '>', 'f', 'k' -> 5;
                 default -> 6;
             };
         }
         return w;
+    }
+
+    /**
+     * Pixel-centers a Minecraft chest GUI title (176px container, 8px left margin, 160px inner width)
+     * using exact default-font glyph widths so every static and dynamic title sits centered.
+     */
+    public static Component centerGuiTitle(String raw) {
+        if (raw == null || raw.isEmpty()) return Component.empty();
+        String trimmed = raw.stripLeading();
+        int visualWidth = Math.max(0, estimateTextWidth(trimmed) - 1);
+        int delta = 160 - visualWidth;
+        int spaces = delta <= 0 ? 0 : (delta % 8 == 4 ? delta / 8 : (int) Math.round(delta / 8.0));
+        return color(" ".repeat(spaces) + trimmed);
     }
 
     public static ItemStack makeIcon(Material mat, String name, boolean glow, List<String> loreLines) {
