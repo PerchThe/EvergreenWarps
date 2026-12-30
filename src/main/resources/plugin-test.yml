@@ -1,0 +1,24 @@
+name: EvergreenWarps
+version: '${version}'
+main: ever.green.warps.EvergreenWarpsPlugin
+api-version: '1.21.4'
+authors: [KayaLambrex]
+description: Custom Evergreen player warps (side-by-side /tw test build alongside PlayerWarps).
+softdepend:
+  - Vault
+  - GriefPrevention
+  - WorldGuard
+  - Essentials
+  - PlaceholderAPI
+  - squaremap
+  - PerchExtras
+  - PlayerWarps
+
+commands:
+  tw:
+    description: Open Evergreen Warps (test build) or teleport to a test warp
+    aliases: [testwarps]
+    usage: /tw [warp|set|remove|manage|my|fav|rate|ban|unban|search|rtp|near|category|history|help|admin]
+  twcategorize:
+    description: Open the Evergreen Warp Category dialog (test build)
+    usage: /twcategorize <warp>

@@ -576,7 +576,7 @@ public class WarpManager implements EvergreenWarpsAPI {
         byId.put(warp.getId(), warp);
         byNameLower.put(warp.getName().toLowerCase(Locale.ROOT), warp);
         scheduleMapRefresh();
-        return ActionResult.success("Created warp &#48ab76" + warp.getName() + "&f! Use &#7db597/w manage " + warp.getName() + " &fto customize it.", warp);
+        return ActionResult.success("Created warp &#48ab76" + warp.getName() + "&f! Use &#7db597/" + plugin.getBaseCommand() + " manage " + warp.getName() + " &fto customize it.", warp);
     }
 
     public ActionResult deleteWarp(CommandSender remover, PlayerWarp warp) {
@@ -1080,7 +1080,7 @@ public class WarpManager implements EvergreenWarpsAPI {
                 if (prev == null || (now - prev) > confirmSec * 1000L) {
                     unsafeConfirms.put(confirmKey, now);
                     player.sendMessage(TextUtil.color(TextUtil.PREFIX + "&c" + warp.getName()
-                            + " appears unsafe! &fClick or run &#7db597/w " + warp.getName()
+                            + " appears unsafe! &fClick or run &#7db597/" + plugin.getBaseCommand() + " " + warp.getName()
                             + " &fagain within " + confirmSec + "s to teleport anyway."));
                     return;
                 }

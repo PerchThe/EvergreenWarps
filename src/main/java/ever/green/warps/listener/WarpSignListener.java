@@ -51,6 +51,9 @@ public class WarpSignListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onSignChange(SignChangeEvent event) {
+        if (plugin.isSideBySideTestMode() || !plugin.getConfig().getBoolean("general.enable-signs", true)) {
+            return;
+        }
         String line0 = PlainTextComponentSerializer.plainText().serialize(event.line(0)).trim();
         if (!line0.equalsIgnoreCase("warp")
                 && !line0.equalsIgnoreCase("[Warp]")
@@ -86,6 +89,9 @@ public class WarpSignListener implements Listener {
 
     @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
     public void onSignInteract(PlayerInteractEvent event) {
+        if (plugin.isSideBySideTestMode() || !plugin.getConfig().getBoolean("general.enable-signs", true)) {
+            return;
+        }
         if (event.getAction() != Action.RIGHT_CLICK_BLOCK) return;
         if (event.getHand() != EquipmentSlot.HAND) return;
         Block block = event.getClickedBlock();

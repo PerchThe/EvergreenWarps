@@ -1211,7 +1211,7 @@ public class WarpDialogManager {
                 "&7Price: &#48ab76" + plugin.getHooks().formatMoney(cfg.price())
                         + " &8• &7Duration: &#7db597" + TextUtil.formatDuration(cfg.durationSeconds())
                         + (owned.isEmpty()
-                        ? "\n&cYou don't own any warps yet! Create one with /w set <name>."
+                        ? "\n&cYou don't own any warps yet! Create one with /" + plugin.getBaseCommand() + " set <name>."
                         : "\n&fPick which of your warps to feature in this slot:")), 320));
 
         TextDialogInput msgInput = DialogInput.text("sponsor_msg", TextUtil.color("&#7db597Optional Sponsor Message"))

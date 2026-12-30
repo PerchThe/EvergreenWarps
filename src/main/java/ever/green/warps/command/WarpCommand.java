@@ -75,13 +75,14 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command,
                              @NotNull String label, @NotNull String[] args) {
-        if (command.getName().equalsIgnoreCase("categorizewarp")) {
+        if (command.getName().equalsIgnoreCase("categorizewarp")
+                || command.getName().equalsIgnoreCase("twcategorize")) {
             return handleCategorizeCommand(sender, args);
         }
 
         if (args.length == 0) {
             if (!(sender instanceof Player player)) {
-                sender.sendMessage(TextUtil.color(TextUtil.PREFIX + "Loaded &#48ab76" + warps.getAllWarps().size() + " &fwarps. Use &#7db597/w admin migrate-playerwarps confirm&f."));
+                sender.sendMessage(TextUtil.color(TextUtil.PREFIX + "Loaded &#48ab76" + warps.getAllWarps().size() + " &fwarps. Use &#7db597/" + plugin.getBaseCommand() + " admin migrate-playerwarps confirm&f."));
                 return true;
             }
             if (!player.hasPermission("pw.open") && !player.hasPermission("pw.use")
@@ -243,7 +244,7 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
                     int dist = (int) Math.round(e.getValue());
                     Component line = TextUtil.color("&#48ab76" + w.getName() + " &7(" + dist + "m) &8— &f" + w.getOwnerName())
                             .hoverEvent(HoverEvent.showText(TextUtil.color("&#7db597Click here &fto teleport to &#48ab76" + w.getName())))
-                            .clickEvent(ClickEvent.runCommand("/w tp " + w.getName()));
+                            .clickEvent(ClickEvent.runCommand("/" + plugin.getBaseCommand() + " tp " + w.getName()));
                     player.sendMessage(line);
                 }
                 return true;
@@ -948,36 +949,39 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
             player.sendMessage(TextUtil.color("&7Description: &f" + w.getDescription()));
         }
 
+        String base = "/" + plugin.getBaseCommand();
         Component actions = TextUtil.color("&#48ab76[Teleport]")
                 .hoverEvent(HoverEvent.showText(TextUtil.color("&#7db597Click here &fto teleport to &#48ab76" + w.getName())))
-                .clickEvent(ClickEvent.runCommand("/w tp " + w.getName()))
+                .clickEvent(ClickEvent.runCommand(base + " tp " + w.getName()))
                 .append(TextUtil.color("  "))
                 .append(TextUtil.color("&#7db597[Rate]")
                         .hoverEvent(HoverEvent.showText(TextUtil.color("&#7db597Click here &fto rate &#48ab76" + w.getName())))
-                        .clickEvent(ClickEvent.runCommand("/w rate " + w.getName())));
+                        .clickEvent(ClickEvent.runCommand(base + " rate " + w.getName())));
         if (warps.canManage(player, w)) {
             actions = actions.append(TextUtil.color("  "))
                     .append(TextUtil.color("&#7db597[Manage]")
                             .hoverEvent(HoverEvent.showText(TextUtil.color("&#7db597Click here &fto manage &#48ab76" + w.getName())))
-                            .clickEvent(ClickEvent.runCommand("/w manage " + w.getName())));
+                            .clickEvent(ClickEvent.runCommand(base + " manage " + w.getName())));
         }
         player.sendMessage(actions);
     }
 
     private void sendHelp(Player player) {
+        String base = "/" + plugin.getBaseCommand();
         player.sendMessage(TextUtil.color("&8• &#48ab76Evergreen Warps Commands &8•"));
-        player.sendMessage(TextUtil.color("&#48ab76/w &8— &fOpen the Player Warps menu"));
-        player.sendMessage(TextUtil.color("&#48ab76/w <name> &8— &fTeleport directly to a warp"));
-        player.sendMessage(TextUtil.color("&#48ab76/w set <name> &8— &fCreate a warp where you stand"));
-        player.sendMessage(TextUtil.color("&#48ab76/w manage <name> &8— &fOpen the Manage Warp menu"));
-        player.sendMessage(TextUtil.color("&#48ab76/w info <name> &8| &#48ab76/w my &8| &#48ab76/w fav &8| &#48ab76/w history &8| &#48ab76/w search &8| &#48ab76/w near &8| &#48ab76/w rtp"));
-        player.sendMessage(TextUtil.color("&#48ab76/w rate <name> &8| &#48ab76/w category <name> &8| &#48ab76/w desc <name> &8| &#48ab76/w reposition <name>"));
+        player.sendMessage(TextUtil.color("&#48ab76" + base + " &8— &fOpen the Player Warps menu"));
+        player.sendMessage(TextUtil.color("&#48ab76" + base + " <name> &8— &fTeleport directly to a warp"));
+        player.sendMessage(TextUtil.color("&#48ab76" + base + " set <name> &8— &fCreate a warp where you stand"));
+        player.sendMessage(TextUtil.color("&#48ab76" + base + " manage <name> &8— &fOpen the Manage Warp menu"));
+        player.sendMessage(TextUtil.color("&#48ab76" + base + " info <name> &8| &#48ab76" + base + " my &8| &#48ab76" + base + " fav &8| &#48ab76" + base + " history &8| &#48ab76" + base + " search &8| &#48ab76" + base + " near &8| &#48ab76" + base + " rtp"));
+        player.sendMessage(TextUtil.color("&#48ab76" + base + " rate <name> &8| &#48ab76" + base + " category <name> &8| &#48ab76" + base + " desc <name> &8| &#48ab76" + base + " reposition <name>"));
     }
 
     @Override
     public @Nullable List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command,
                                                 @NotNull String alias, @NotNull String[] args) {
-        if (command.getName().equalsIgnoreCase("categorizewarp")) {
+        if (command.getName().equalsIgnoreCase("categorizewarp")
+                || command.getName().equalsIgnoreCase("twcategorize")) {
             if (args.length == 1 && sender instanceof Player p) {
                 return filterPrefix(warps.getWarpsByOwner(p.getUniqueId()).stream().map(PlayerWarp::getName).toList(), args[0]);
             }

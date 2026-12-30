@@ -31,6 +31,8 @@ public class EvergreenWarpsPlugin extends JavaPlugin {
     private WarpGuiManager guiManager;
     private WarpDialogManager dialogManager;
     private WarpPapiExpansion papiExpansion;
+    private String baseCommand = "w";
+    private boolean sideBySideTestMode = false;
 
     @Override
     public void onEnable() {
@@ -66,17 +68,33 @@ public class EvergreenWarpsPlugin extends JavaPlugin {
         Bukkit.getPluginManager().registerEvents(guiManager, this);
         Bukkit.getPluginManager().registerEvents(new WarpSignListener(this, warpManager), this);
 
-        // Register commands
+        // Register commands (supports both production /warp and side-by-side test /tw builds)
         WarpCommand cmd = new WarpCommand(this, warpManager);
         PluginCommand warpCmd = getCommand("warp");
+        PluginCommand testCmd = getCommand("tw");
         if (warpCmd != null) {
             warpCmd.setExecutor(cmd);
             warpCmd.setTabCompleter(cmd);
+            baseCommand = getConfig().getString("general.command-label", "w");
+        } else if (testCmd != null) {
+            testCmd.setExecutor(cmd);
+            testCmd.setTabCompleter(cmd);
+            baseCommand = "tw";
         }
         PluginCommand catCmd = getCommand("categorizewarp");
+        if (catCmd == null) {
+            catCmd = getCommand("twcategorize");
+        }
         if (catCmd != null) {
             catCmd.setExecutor(cmd);
             catCmd.setTabCompleter(cmd);
+        }
+
+        sideBySideTestMode = "tw".equalsIgnoreCase(baseCommand)
+                || Bukkit.getPluginManager().getPlugin("PlayerWarps") != null;
+        if (sideBySideTestMode) {
+            getLogger().info("EvergreenWarps running in side-by-side mode (/" + baseCommand
+                    + ") alongside PlayerWarps — signs and Squaremap markers are paused to prevent conflicts.");
         }
 
         // Register PlaceholderAPI expansion if installed
@@ -92,9 +110,11 @@ public class EvergreenWarpsPlugin extends JavaPlugin {
             warpManager.checkMonthlyVisitsPurge();
         }, 20L * 60, 20L * 60);
 
-        // Periodic SquareMap marker refresh
-        long mapIntervalSec = Math.max(30L, getConfig().getLong("map-markers.update-interval-seconds", 120L));
-        Bukkit.getScheduler().runTaskTimerAsynchronously(this, () -> warpManager.scheduleMapRefresh(), 20L * 10, 20L * mapIntervalSec);
+        // Periodic SquareMap marker refresh (skipped in side-by-side test mode)
+        if (!sideBySideTestMode) {
+            long mapIntervalSec = Math.max(30L, getConfig().getLong("map-markers.update-interval-seconds", 120L));
+            Bukkit.getScheduler().runTaskTimerAsynchronously(this, () -> warpManager.scheduleMapRefresh(), 20L * 10, 20L * mapIntervalSec);
+        }
 
         getLogger().info("EvergreenWarps enabled with " + warpManager.getAllWarps().size()
                 + " warps (" + warpManager.getActiveSponsors().size() + " active sponsors).");
@@ -122,4 +142,6 @@ public class EvergreenWarpsPlugin extends JavaPlugin {
     public WarpManager getWarpManager() { return warpManager; }
     public WarpGuiManager getGuiManager() { return guiManager; }
     public WarpDialogManager getDialogManager() { return dialogManager; }
+    public String getBaseCommand() { return baseCommand; }
+    public boolean isSideBySideTestMode() { return sideBySideTestMode; }
 }

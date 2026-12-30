@@ -96,7 +96,7 @@ public class WarpGuiManager implements Listener {
 
         inv.setItem(8, TextUtil.makeIcon(
                 Material.ENDER_PEARL,
-                "&#48ab76Random Warp &8| &f/w rtp",
+                "&#48ab76Random Warp &8| &f/" + plugin.getBaseCommand() + " rtp",
                 false,
                 List.of(
                         "&7Feeling adventurous? Teleport to a",
@@ -247,9 +247,9 @@ public class WarpGuiManager implements Listener {
                 false,
                 List.of(
                         "&7Stand where you want players to arrive",
-                        "&7and run &#48ab76/w set <name>&7!",
+                        "&7and run &#48ab76/" + plugin.getBaseCommand() + " set <name>&7!",
                         "",
-                        "&7Customize anytime with &#48ab76/w manage <name>&7.",
+                        "&7Customize anytime with &#48ab76/" + plugin.getBaseCommand() + " manage <name>&7.",
                         "&7Your limit: &#7db597" + ownedCount + " &8/ &#7db597" + limitText
                 )
         ));
@@ -364,7 +364,7 @@ public class WarpGuiManager implements Listener {
                             "&7There are no warps matching this view yet.",
                             "",
                             screen == WarpGuiHolder.Screen.MY_WARPS
-                                    ? "&7Create one with &#48ab76/w set <name>&7!"
+                                    ? "&7Create one with &#48ab76/" + plugin.getBaseCommand() + " set <name>&7!"
                                     : "&7Try another category or search term."
                     )
             ));

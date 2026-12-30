@@ -64,8 +64,10 @@ tasks.withType(JavaCompile).configureEach {
     options.release.set(targetJavaVersion)
 }
 
+def isTestBuild = project.findProperty('testBuild')?.toString()?.toBoolean() ?: false
+
 tasks.named('shadowJar') {
-    archiveFileName = "${project.name}-${project.version}.jar"
+    archiveFileName = isTestBuild ? "${project.name}-${project.version}-TEST.jar" : "${project.name}-${project.version}.jar"
     exclude 'META-INF/maven/**'
 }
 
@@ -76,8 +78,18 @@ tasks.named('build') {
 processResources {
     def props = [version: version]
     inputs.properties props
+    inputs.property('testBuild', isTestBuild)
     filteringCharset 'UTF-8'
-    filesMatching('plugin.yml') {
-        expand props
+    if (isTestBuild) {
+        exclude 'plugin.yml'
+        filesMatching('plugin-test.yml') {
+            expand props
+            name = 'plugin.yml'
+        }
+    } else {
+        exclude 'plugin-test.yml'
+        filesMatching('plugin.yml') {
+            expand props
+        }
     }
 }
