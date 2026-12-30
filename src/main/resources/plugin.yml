@@ -1,0 +1,58 @@
+name: EvergreenWarps
+version: '${version}'
+main: ever.green.warps.EvergreenWarpsPlugin
+api-version: '1.21.4'
+authors: [KayaLambrex]
+description: Custom Evergreen player warps with Paper Dialogs, Evergreen GUIs, and zero-data-loss PlayerWarps migration.
+softdepend:
+  - Vault
+  - GriefPrevention
+  - WorldGuard
+  - Essentials
+  - PlaceholderAPI
+  - squaremap
+  - PerchExtras
+
+commands:
+  warp:
+    description: Open Evergreen Warps or teleport to a player warp
+    aliases: [w, pw, pwarp, warps, playerwarps]
+    usage: /w [warp|set|remove|manage|my|fav|rate|ban|unban|search|rtp|category|history|admin]
+  categorizewarp:
+    description: Open the Evergreen Warp Category dialog
+    usage: /categorizewarp <warp>
+
+permissions:
+  pw.use:
+    description: Base permission to use EvergreenWarps
+    default: true
+  pw.teleport:
+    description: Teleport to player warps
+    default: true
+  pw.set:
+    description: Create player warps
+    default: true
+  pw.remove:
+    description: Remove own player warps
+    default: true
+  pw.rate:
+    description: Rate player warps
+    default: true
+  pw.favorite:
+    description: Favourite player warps
+    default: true
+  pw.ban:
+    description: Ban players from own warps
+    default: true
+  pw.warp.notify:
+    description: Receive notifications when players visit your warp
+    default: true
+  pw.admin:
+    description: Full EvergreenWarps admin access
+    default: op
+  pw.admin.bypass:
+    description: Bypass warp bans, whitelists, locks, passwords, and limits
+    default: op
+  pw.admin.sponsor:
+    description: Manage and remove active sponsor warps
+    default: op

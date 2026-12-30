@@ -1,0 +1,241 @@
+package ever.green.warps.util;
+
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.Material;
+import org.bukkit.inventory.ItemFlag;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+
+import java.io.ByteArrayInputStream;
+import java.io.ObjectInputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+public final class TextUtil {
+
+    public static final String PRIMARY = "&#48ab76";
+    public static final String ACCENT = "&#7db597";
+    public static final String PREFIX = "&#48ab76WARP &8| &f";
+
+    private static final Pattern HEX_AMP_PATTERN = Pattern.compile("&#([0-9a-fA-F]{6})");
+    private static final Pattern BRACE_HEX_PATTERN = Pattern.compile("\\{#([0-9a-fA-F]{6})}");
+    private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.builder()
+            .character('&')
+            .hexColors()
+            .build();
+    private static final MiniMessage MINI = MiniMessage.miniMessage();
+
+    private TextUtil() {}
+
+    public static Component color(String raw) {
+        if (raw == null || raw.isEmpty()) return Component.empty();
+        String normalized = BRACE_HEX_PATTERN.matcher(raw).replaceAll("&#$1");
+        if (normalized.contains("<") && normalized.contains(">") && !normalized.contains("&")) {
+            return MINI.deserialize(normalized).decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
+        }
+        return LEGACY.deserialize(normalized).decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
+    }
+
+    public static List<Component> lore(String... lines) {
+        List<Component> out = new ArrayList<>(lines.length);
+        for (String line : lines) {
+            out.add(color(line));
+        }
+        return out;
+    }
+
+    public static List<Component> lore(List<String> lines) {
+        List<Component> out = new ArrayList<>(lines.size());
+        for (String line : lines) {
+            out.add(color(line));
+        }
+        return out;
+    }
+
+    public static String stripColors(String raw) {
+        if (raw == null || raw.isEmpty()) return "";
+        String cleaned = BRACE_HEX_PATTERN.matcher(raw).replaceAll("");
+        cleaned = HEX_AMP_PATTERN.matcher(cleaned).replaceAll("");
+        cleaned = cleaned.replaceAll("(?i)[&\u00A7][0-9a-fk-or]", "");
+        return cleaned;
+    }
+
+    public static int estimateTextWidth(String raw) {
+        if (raw == null || raw.isEmpty()) return 0;
+        String plain = PlainTextComponentSerializer.plainText().serialize(color(stripColors(raw)));
+        int w = 0;
+        for (int i = 0; i < plain.length(); i++) {
+            char c = plain.charAt(i);
+            w += switch (c) {
+                case 'i', '!', '.', ',', ':', ';', '|' -> 2;
+                case '\'', 'l', '`' -> 3;
+                case 'I', 't', ' ', '[', ']' -> 4;
+                case '"', '*', '(', ')', '{', '}', '<', '>', 'f', 'k' -> 5;
+                default -> 6;
+            };
+        }
+        return w;
+    }
+
+    public static ItemStack makeIcon(Material mat, String name, boolean glow, List<String> loreLines) {
+        ItemStack stack = new ItemStack(mat != null && mat.isItem() ? mat : Material.COMPASS);
+        ItemMeta meta = stack.getItemMeta();
+        if (meta != null) {
+            if (name != null) meta.displayName(color(name));
+            if (loreLines != null && !loreLines.isEmpty()) meta.lore(lore(loreLines));
+            if (glow) meta.setEnchantmentGlintOverride(true);
+            meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES, ItemFlag.HIDE_ENCHANTS, ItemFlag.HIDE_ADDITIONAL_TOOLTIP);
+            stack.setItemMeta(meta);
+        }
+        return stack;
+    }
+
+    public static ItemStack makeGlowingIcon(Material mat) {
+        ItemStack stack = new ItemStack(mat != null && mat.isItem() ? mat : Material.COMPASS);
+        ItemMeta meta = stack.getItemMeta();
+        if (meta != null) {
+            meta.setEnchantmentGlintOverride(true);
+            stack.setItemMeta(meta);
+        }
+        return stack;
+    }
+
+    public static String formatDuration(long seconds) {
+        if (seconds <= 0) return "0s";
+        long days = seconds / 86400;
+        long hours = (seconds % 86400) / 3600;
+        long mins = (seconds % 3600) / 60;
+        long secs = seconds % 60;
+        StringBuilder sb = new StringBuilder();
+        if (days > 0) sb.append(days).append("d ");
+        if (hours > 0) sb.append(hours).append("h ");
+        if (mins > 0 && days == 0) sb.append(mins).append("m ");
+        if (days == 0 && hours == 0 && secs > 0) sb.append(secs).append("s");
+        String res = sb.toString().trim();
+        return res.isEmpty() ? "0s" : res;
+    }
+
+    public static String prettyWorld(String world) {
+        if (world == null) return "Unknown";
+        return switch (world.toLowerCase(Locale.ROOT)) {
+            case "nest", "world" -> "Overworld";
+            case "nest_nether", "world_nether" -> "Nether";
+            case "nest_the_end", "world_the_end" -> "The End";
+            case "resource" -> "Resource Overworld";
+            case "resourcenether" -> "Resource Nether";
+            case "resourceend" -> "Resource End";
+            default -> world;
+        };
+    }
+
+    /**
+     * Extracts the Minecraft Material name from a legacy PlayerWarps Base64 serialized ItemStack map.
+     * Works both inside a live Paper server AND offline without Bukkit initialized!
+     */
+    @SuppressWarnings("unchecked")
+    public static String extractMaterialFromLegacyBase64(String base64) {
+        if (base64 == null || base64.isBlank()) return null;
+        try {
+            byte[] decoded = Base64.getDecoder().decode(base64.trim());
+            // 1. Fast Java ObjectInputStream decode (maps of String -> Object)
+            try (ObjectInputStream ois = new ObjectInputStream(new ByteArrayInputStream(decoded))) {
+                Object obj = ois.readObject();
+                String mat = findTypeInObject(obj);
+                if (mat != null) return mat.toUpperCase(Locale.ROOT);
+            } catch (Throwable ignored) {
+                // Fallback: scan raw serialized UTF bytes for "type" -> material token
+                String ascii = new String(decoded, StandardCharsets.ISO_8859_1);
+                Matcher m = Pattern.compile("type.{1,6}([A-Z][A-Z0-9_]{2,40})").matcher(ascii);
+                if (m.find()) {
+                    return m.group(1).toUpperCase(Locale.ROOT);
+                }
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private static String findTypeInObject(Object obj) {
+        if (obj instanceof Map<?, ?> map) {
+            Object type = map.get("type");
+            if (type instanceof String s && !s.isBlank()) return s;
+            for (Object v : map.values()) {
+                String found = findTypeInObject(v);
+                if (found != null) return found;
+            }
+        } else if (obj instanceof Object[] arr) {
+            for (Object el : arr) {
+                String found = findTypeInObject(el);
+                if (found != null) return found;
+            }
+        } else if (obj instanceof Iterable<?> it) {
+            for (Object el : it) {
+                String found = findTypeInObject(el);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Best-effort runtime deserialization of an ItemStack from legacy PlayerWarps Base64.
+     * Falls back cleanly to iconMaterial if the legacy serialized item cannot be restored.
+     */
+    @SuppressWarnings("unchecked")
+    public static ItemStack deserializeLegacyIcon(String base64, String fallbackMaterial) {
+        if (base64 != null && !base64.isBlank()) {
+            try {
+                byte[] decoded = Base64.getDecoder().decode(base64.trim());
+                try (ObjectInputStream ois = new ObjectInputStream(new ByteArrayInputStream(decoded))) {
+                    Object obj = ois.readObject();
+                    Map<String, Object> map = null;
+                    if (obj instanceof Map<?, ?> m) {
+                        map = (Map<String, Object>) m;
+                    } else if (obj instanceof Object[] arr && arr.length > 0 && arr[0] instanceof Map<?, ?> m) {
+                        map = (Map<String, Object>) m;
+                    }
+                    if (map != null && map.containsKey("type")) {
+                        ItemStack deserialized = ItemStack.deserialize(map);
+                        if (deserialized != null && !deserialized.getType().isAir()) {
+                            return deserialized;
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+        if (fallbackMaterial != null && !fallbackMaterial.isBlank()) {
+            Material mat = Material.matchMaterial(fallbackMaterial);
+            if (mat != null && mat.isItem() && !mat.isAir()) {
+                return new ItemStack(mat);
+            }
+        }
+        return null;
+    }
+
+    public static List<String> wrapLines(String text, int maxChars, String prefix) {
+        List<String> out = new ArrayList<>();
+        if (text == null || text.isBlank()) return out;
+        String[] words = text.trim().split("\\s+");
+        StringBuilder cur = new StringBuilder();
+        for (String w : words) {
+            if (!cur.isEmpty() && stripColors(cur + " " + w).length() > maxChars) {
+                out.add(prefix + cur);
+                cur = new StringBuilder(w);
+            } else {
+                if (!cur.isEmpty()) cur.append(' ');
+                cur.append(w);
+            }
+        }
+        if (!cur.isEmpty()) out.add(prefix + cur);
+        return out;
+    }
+}

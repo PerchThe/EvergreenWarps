@@ -1,0 +1,89 @@
+# EvergreenWarps Configuration
+# Theme: Evergreen Green (#48ab76) & Sage (#7db597)
+
+general:
+  default-warp-limit: 1
+  create-cost: 0.0
+  teleport-cooldown-seconds: 1
+  visit-cooldown-seconds: 60
+  max-name-length: 24
+  max-description-length: 140
+  max-sponsor-message-length: 100
+  block-banned-from-rating: true
+  remove-rating-on-ban: true
+  require-griefprevention-trust: true
+  safe-teleport-check: true
+  disabled-create-worlds:
+    - resource
+    - resourcenether
+    - resourceend
+
+effects:
+  teleport-sparkles: true
+  teleport-chime: true
+
+sponsors:
+  enabled: true
+  per-player-limit: 1
+  player-cooldown-seconds: 601200
+  prevent-transfer-while-sponsored: true
+  slots:
+    1:
+      price: 250.0
+      duration-seconds: 302400
+      gui-slot: 19
+    2:
+      price: 250.0
+      duration-seconds: 302400
+      gui-slot: 20
+    3:
+      price: 250.0
+      duration-seconds: 302400
+      gui-slot: 21
+    4:
+      price: 250.0
+      duration-seconds: 302400
+      gui-slot: 22
+    5:
+      price: 250.0
+      duration-seconds: 302400
+      gui-slot: 23
+    6:
+      price: 250.0
+      duration-seconds: 604800
+      gui-slot: 24
+    7:
+      price: 250.0
+      duration-seconds: 604800
+      gui-slot: 25
+
+shortcuts:
+  spawn:
+    name: '&#48ab76Spawn'
+    lore: '&7Click to teleport to Evergreen Spawn!'
+    material: 'OAK_SAPLING'
+    command: 'spawn'
+    slot: 45
+  enchanting:
+    name: '&#7db597Enchanting Spot'
+    lore: '&7Free enchantment table and anvil!'
+    material: 'ENCHANTING_TABLE'
+    command: 'w EnchantingSpot'
+    slot: 46
+  tutorial:
+    name: '&#48ab76Tutorial'
+    lore: '&7Teleport to the Evergreen Tutorial!'
+    material: 'BOOK'
+    command: 'w Tutorial'
+    slot: 47
+  crates:
+    name: '&#7db597Crates'
+    lore: '&7Redeem your Evergreen, Vote & Tag keys!'
+    material: 'TRIPWIRE_HOOK'
+    command: 'w Crates'
+    slot: 51
+
+map-markers:
+  squaremap-enabled: true
+  layer-label: 'Player Warps'
+  update-interval-seconds: 120
