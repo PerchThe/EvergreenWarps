@@ -893,6 +893,7 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
                         PlayerWarpsMigrator.MigrationReport r = PlayerWarpsMigrator.migrate(srcDb, plugin.getDatabase(), true);
                         warps.reloadFromDatabase();
                         warps.scheduleMapRefresh();
+                        if (!plugin.isEnabled()) return;
                         Bukkit.getScheduler().runTask(plugin, () -> {
                             sender.sendMessage(TextUtil.color(TextUtil.PREFIX + "&#48ab76Migration complete in " + r.elapsedMs() + "ms!"));
                             sender.sendMessage(TextUtil.color("&7• Warps: &f" + r.warpsMigrated()
@@ -905,6 +906,7 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
                                     + " &8| &7Whitelists: &f" + r.whitelistsMigrated()));
                         });
                     } catch (Exception e) {
+                        if (!plugin.isEnabled()) return;
                         Bukkit.getScheduler().runTask(plugin, () ->
                                 sender.sendMessage(TextUtil.color(TextUtil.PREFIX + "&cMigration failed: " + e.getMessage())));
                     }

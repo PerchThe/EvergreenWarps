@@ -17,8 +17,4 @@ softdepend:
 commands:
   tw:
     description: Open Evergreen Warps (test build) or teleport to a test warp
-    aliases: [testwarps]
     usage: /tw [warp|set|remove|manage|my|fav|rate|ban|unban|search|rtp|near|category|history|help|admin]
-  twcategorize:
-    description: Open the Evergreen Warp Category dialog (test build)
-    usage: /twcategorize <warp>

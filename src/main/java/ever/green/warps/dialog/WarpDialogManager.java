@@ -11,6 +11,7 @@ import io.papermc.paper.dialog.Dialog;
 import io.papermc.paper.registry.data.dialog.ActionButton;
 import io.papermc.paper.registry.data.dialog.DialogBase;
 import io.papermc.paper.registry.data.dialog.action.DialogAction;
+import io.papermc.paper.registry.data.dialog.action.DialogActionCallback;
 import io.papermc.paper.registry.data.dialog.body.DialogBody;
 import io.papermc.paper.registry.data.dialog.input.DialogInput;
 import io.papermc.paper.registry.data.dialog.input.TextDialogInput;
@@ -28,7 +29,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Evergreen Paper 26.3 Dialogs for warp management, live description preview,
@@ -41,10 +44,35 @@ public class WarpDialogManager {
 
     private final EvergreenWarpsPlugin plugin;
     private final WarpManager warps;
+    private final Set<UUID> openDialogViewers = ConcurrentHashMap.newKeySet();
 
     public WarpDialogManager(EvergreenWarpsPlugin plugin, WarpManager warps) {
         this.plugin = plugin;
         this.warps = warps;
+    }
+
+    public void handlePlayerQuit(UUID uuid) {
+        if (uuid != null) openDialogViewers.remove(uuid);
+    }
+
+    public void closeAllOpenDialogs() {
+        for (UUID uuid : openDialogViewers) {
+            Player p = Bukkit.getPlayer(uuid);
+            if (p != null && p.isOnline()) {
+                try { p.closeDialog(); } catch (Throwable ignored) {}
+            }
+        }
+        openDialogViewers.clear();
+    }
+
+    private DialogAction safeClick(DialogActionCallback callback, ClickCallback.Options options) {
+        return DialogAction.customClick((res, aud) -> {
+            if (!plugin.isEnabled()) {
+                aud.closeDialog();
+                return;
+            }
+            callback.accept(res, aud);
+        }, options);
     }
 
     private ClickCallback.Options opts() {
@@ -69,7 +97,7 @@ public class WarpDialogManager {
         return ActionButton.builder(TextUtil.color("&cClose"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto close this menu."))
                 .width(120)
-                .action(DialogAction.customClick((res, aud) -> {
+                .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, p::closeDialog);
                     } else {
@@ -80,6 +108,8 @@ public class WarpDialogManager {
     }
 
     private void show(Player player, Dialog dialog, boolean silent) {
+        if (!plugin.isEnabled()) return;
+        openDialogViewers.add(player.getUniqueId());
         if (!silent && plugin.getHooks().shouldPlayMenuSound(player)) {
             player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.25f, 1.3f);
         }
@@ -139,7 +169,7 @@ public class WarpDialogManager {
                         + (warp.getDescription() != null ? warp.getDescription() : "None")
                         + "\n\n&#7db597Click here &fto edit with live preview!"))
                 .width(154)
-                .action(DialogAction.customClick((res, aud) -> {
+                .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> openDescriptionDialog(p, warp, warp.getDescription(), null));
                     }
@@ -150,7 +180,7 @@ public class WarpDialogManager {
                 .tooltip(TextUtil.color("&#48ab76Warp Category\n&7Current: &#7db597" + warp.getCategory().getDisplayName()
                         + "\n\n&#7db597Click here &fto choose a category!"))
                 .width(154)
-                .action(DialogAction.customClick((res, aud) -> {
+                .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> openCategoryPicker(p, warp, true));
                     }
@@ -160,7 +190,7 @@ public class WarpDialogManager {
         buttons.add(ActionButton.builder(TextUtil.color("&#7db597Set Icon (Held Item)"))
                 .tooltip(TextUtil.color("&#48ab76Custom Warp Icon\n&7Uses the item in your main hand.\n\n&#7db597Click here &fto set!"))
                 .width(154)
-                .action(DialogAction.customClick((res, aud) -> {
+                .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> {
                             if (!ensureWarpStillExists(p, warp)) return;
@@ -174,7 +204,7 @@ public class WarpDialogManager {
         buttons.add(ActionButton.builder(TextUtil.color("&#7db597Reset Icon to Head"))
                 .tooltip(TextUtil.color("&#48ab76Reset Warp Icon\n&7Resets the icon back to your player head.\n\n&#7db597Click here &fto reset."))
                 .width(154)
-                .action(DialogAction.customClick((res, aud) -> {
+                .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> {
                             if (!ensureWarpStillExists(p, warp)) return;
@@ -188,7 +218,7 @@ public class WarpDialogManager {
         buttons.add(ActionButton.builder(TextUtil.color("&#48ab76Relocate Here"))
                 .tooltip(TextUtil.color("&#48ab76Relocate Warp\n&7Moves &f" + warp.getName() + " &7to where you are standing.\n\n&#7db597Click here &fto relocate!"))
                 .width(154)
-                .action(DialogAction.customClick((res, aud) -> {
+                .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> {
                             if (!ensureWarpStillExists(p, warp)) return;
@@ -202,7 +232,7 @@ public class WarpDialogManager {
         buttons.add(ActionButton.builder(TextUtil.color("&#48ab76Rename Warp"))
                 .tooltip(TextUtil.color("&#48ab76Rename Warp\n&7Change the name of this warp.\n\n&#7db597Click here &fto rename!"))
                 .width(154)
-                .action(DialogAction.customClick((res, aud) -> {
+                .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> {
                             if (!ensureWarpStillExists(p, warp)) return;
@@ -216,7 +246,7 @@ public class WarpDialogManager {
         buttons.add(ActionButton.builder(TextUtil.color(lockLabel))
                 .tooltip(TextUtil.color("&#48ab76Warp Lock\n&7When locked, only you can teleport here.\n\n&#7db597Click here &fto toggle!"))
                 .width(154)
-                .action(DialogAction.customClick((res, aud) -> {
+                .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> {
                             if (!ensureWarpStillExists(p, warp)) return;
@@ -231,7 +261,7 @@ public class WarpDialogManager {
         buttons.add(ActionButton.builder(TextUtil.color(wlLabel))
                 .tooltip(TextUtil.color("&#48ab76Whitelist Mode\n&7When enabled, only whitelisted players can visit.\n\n&#7db597Click here &fto toggle!"))
                 .width(154)
-                .action(DialogAction.customClick((res, aud) -> {
+                .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> {
                             if (!ensureWarpStillExists(p, warp)) return;
@@ -246,7 +276,7 @@ public class WarpDialogManager {
         buttons.add(ActionButton.builder(TextUtil.color(pwLabel))
                 .tooltip(TextUtil.color("&#48ab76Warp Password\n&7Require a password before players teleport.\n\n&#7db597Click here &fto set or clear!"))
                 .width(154)
-                .action(DialogAction.customClick((res, aud) -> {
+                .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> openSetPasswordDialog(p, warp, null));
                     }
@@ -257,7 +287,7 @@ public class WarpDialogManager {
             buttons.add(ActionButton.builder(TextUtil.color("&#7db597Entry Fee: &f" + (warp.getCost() > 0 ? plugin.getHooks().formatMoney(warp.getCost()) : "Free")))
                     .tooltip(TextUtil.color("&#48ab76Teleport Entry Fee\n&7Charge visitors a fee paid to you.\n\n&#7db597Click here &fto change!"))
                     .width(154)
-                    .action(DialogAction.customClick((res, aud) -> {
+                    .action(safeClick((res, aud) -> {
                         if (aud instanceof Player p) {
                             Bukkit.getScheduler().runTask(plugin, () -> openSetCostDialog(p, warp, null));
                         }
@@ -268,7 +298,7 @@ public class WarpDialogManager {
         buttons.add(ActionButton.builder(TextUtil.color("&#7db597Manage Bans &8(&f" + warp.getBanned().size() + "&8)"))
                 .tooltip(TextUtil.color("&#48ab76Warp Bans\n&7Banned players cannot visit or rate your warp.\n\n&#7db597Click here &fto manage bans!"))
                 .width(154)
-                .action(DialogAction.customClick((res, aud) -> {
+                .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> openBansDialog(p, warp, null));
                     }
@@ -278,7 +308,7 @@ public class WarpDialogManager {
         buttons.add(ActionButton.builder(TextUtil.color("&#7db597Manage Whitelist &8(&f" + warp.getWhitelisted().size() + "&8)"))
                 .tooltip(TextUtil.color("&#48ab76Warp Whitelist\n&7Add or remove players allowed while whitelist is ON.\n\n&#7db597Click here &fto manage whitelist!"))
                 .width(154)
-                .action(DialogAction.customClick((res, aud) -> {
+                .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> openWhitelistDialog(p, warp, null));
                     }
@@ -286,9 +316,9 @@ public class WarpDialogManager {
                 .build());
 
         buttons.add(ActionButton.builder(TextUtil.color(warp.isSponsorActive() ? "&e★ Sponsored (#" + warp.getSponsorSlot() + ")" : "&#48ab76Sponsor Warp"))
-                .tooltip(TextUtil.color("&#48ab76Sponsor Warp\n&7Pin this warp at the top of &f/w&7!\n\n&#7db597Click here &fto view sponsor slots!"))
+                .tooltip(TextUtil.color("&#48ab76Sponsor Warp\n&7Pin this warp at the top of &f/" + plugin.getBaseCommand() + "&7!\n\n&#7db597Click here &fto view sponsor slots!"))
                 .width(154)
-                .action(DialogAction.customClick((res, aud) -> {
+                .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> openSponsorSlotsForWarp(p, warp, null));
                     }
@@ -298,7 +328,7 @@ public class WarpDialogManager {
         buttons.add(ActionButton.builder(TextUtil.color("&#7db597Transfer Ownership"))
                 .tooltip(TextUtil.color("&#48ab76Transfer Warp\n&7Give ownership of this warp to another player.\n\n&#7db597Click here &fto transfer."))
                 .width(154)
-                .action(DialogAction.customClick((res, aud) -> {
+                .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> openTransferDialog(p, warp, null));
                     }
@@ -308,7 +338,7 @@ public class WarpDialogManager {
         buttons.add(ActionButton.builder(TextUtil.color("&8« &#7db597My Warps"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto return to My Warps."))
                 .width(154)
-                .action(DialogAction.customClick((res, aud) -> {
+                .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> {
                             p.closeDialog();
@@ -321,7 +351,7 @@ public class WarpDialogManager {
         buttons.add(ActionButton.builder(TextUtil.color("&cDelete Warp"))
                 .tooltip(TextUtil.color("&cPermanently delete &f" + warp.getName() + "&c.\n\n&#7db597Click here &fto confirm."))
                 .width(154)
-                .action(DialogAction.customClick((res, aud) -> {
+                .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> openDeleteConfirm(p, warp));
                     }
@@ -374,7 +404,7 @@ public class WarpDialogManager {
                 ActionButton.builder(TextUtil.color("&#48ab76Save Description"))
                         .tooltip(TextUtil.color("&#7db597Click here &fto save!"))
                         .width(150)
-                        .action(DialogAction.customClick((res, aud) -> {
+                        .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 String val = res.getText("desc");
                                 Bukkit.getScheduler().runTask(plugin, () -> {
@@ -389,7 +419,7 @@ public class WarpDialogManager {
                 ActionButton.builder(TextUtil.color("&#7db597Live Preview"))
                         .tooltip(TextUtil.color("&#7db597Click here &fto preview colors before saving."))
                         .width(150)
-                        .action(DialogAction.customClick((res, aud) -> {
+                        .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 String val = res.getText("desc");
                                 Bukkit.getScheduler().runTask(plugin, () -> openDescriptionDialog(p, warp, val, null));
@@ -399,7 +429,7 @@ public class WarpDialogManager {
                 ActionButton.builder(TextUtil.color("&7Clear Description"))
                         .tooltip(TextUtil.color("&#7db597Click here &fto remove the description."))
                         .width(150)
-                        .action(DialogAction.customClick((res, aud) -> {
+                        .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 Bukkit.getScheduler().runTask(plugin, () -> {
                                     if (!ensureWarpStillExists(p, warp)) return;
@@ -412,7 +442,7 @@ public class WarpDialogManager {
                 ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
                         .tooltip(TextUtil.color("&#7db597Click here &fto return to Manage Warp."))
                         .width(150)
-                        .action(DialogAction.customClick((res, aud) -> {
+                        .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
                             }
@@ -459,7 +489,7 @@ public class WarpDialogManager {
                     .tooltip(TextUtil.color("&#48ab76" + cat.getDisplayName() + "\n&7" + cat.getDescription()
                             + (current ? "\n\n&#48ab76Currently selected" : "\n\n&#7db597Click here &fto assign.")))
                     .width(154)
-                    .action(DialogAction.customClick((res, aud) -> {
+                    .action(safeClick((res, aud) -> {
                         if (aud instanceof Player p) {
                             Bukkit.getScheduler().runTask(plugin, () -> {
                                 if (!ensureWarpStillExists(p, warp)) return;
@@ -481,7 +511,7 @@ public class WarpDialogManager {
             buttons.add(ActionButton.builder(TextUtil.color("&8« &#7db597Back to Manage"))
                     .tooltip(TextUtil.color("&#7db597Click here &fto return to Manage Warp."))
                     .width(154)
-                    .action(DialogAction.customClick((res, aud) -> {
+                    .action(safeClick((res, aud) -> {
                         if (aud instanceof Player p) {
                             Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
                         }
@@ -522,7 +552,7 @@ public class WarpDialogManager {
                 ActionButton.builder(TextUtil.color("&#48ab76Search"))
                         .tooltip(TextUtil.color("&#7db597Click here &fto filter matching warps!"))
                         .width(150)
-                        .action(DialogAction.customClick((res, aud) -> {
+                        .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 String q = res.getText("query");
                                 Bukkit.getScheduler().runTask(plugin, () -> {
@@ -542,7 +572,7 @@ public class WarpDialogManager {
                 ActionButton.builder(TextUtil.color("&8« &#7db597Back to Warps"))
                         .tooltip(TextUtil.color("&#7db597Click here &fto return to the warps menu."))
                         .width(150)
-                        .action(DialogAction.customClick((res, aud) -> {
+                        .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 Bukkit.getScheduler().runTask(plugin, () -> {
                                     p.closeDialog();
@@ -615,7 +645,7 @@ public class WarpDialogManager {
                 buttons.add(ActionButton.builder(TextUtil.color(starStr + " &f(" + stars + ")"))
                         .tooltip(TextUtil.color("&#7db597Click here &fto rate &f" + warp.getName() + " &e" + stars + " ★&f!"))
                         .width(150)
-                        .action(DialogAction.customClick((res, aud) -> {
+                        .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 Bukkit.getScheduler().runTask(plugin, () -> {
                                     if (!ensureWarpStillExists(p, warp)) return;
@@ -632,7 +662,7 @@ public class WarpDialogManager {
         buttons.add(ActionButton.builder(TextUtil.color(isFav ? "&e★ Favourited" : "&#7db597Add to Favourites"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto " + (isFav ? "remove from" : "add to") + " favourites."))
                 .width(150)
-                .action(DialogAction.customClick((res, aud) -> {
+                .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> {
                             if (!ensureWarpStillExists(p, warp)) return;
@@ -647,7 +677,7 @@ public class WarpDialogManager {
             buttons.add(ActionButton.builder(TextUtil.color("&7Remove My Rating"))
                     .tooltip(TextUtil.color("&#7db597Click here &fto clear your rating."))
                     .width(150)
-                    .action(DialogAction.customClick((res, aud) -> {
+                    .action(safeClick((res, aud) -> {
                         if (aud instanceof Player p) {
                             Bukkit.getScheduler().runTask(plugin, () -> {
                                 if (!ensureWarpStillExists(p, warp)) return;
@@ -699,7 +729,7 @@ public class WarpDialogManager {
                 ActionButton.builder(TextUtil.color("&#48ab76Unlock & Teleport"))
                         .tooltip(TextUtil.color("&#7db597Click here &fto enter password and teleport!"))
                         .width(180)
-                        .action(DialogAction.customClick((res, aud) -> {
+                        .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 String pw = res.getText("password");
                                 Bukkit.getScheduler().runTask(plugin, () -> {
@@ -747,7 +777,7 @@ public class WarpDialogManager {
         List<ActionButton> buttons = List.of(
                 ActionButton.builder(TextUtil.color("&#48ab76Save Password"))
                         .width(150)
-                        .action(DialogAction.customClick((res, aud) -> {
+                        .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 String pw = res.getText("password");
                                 Bukkit.getScheduler().runTask(plugin, () -> {
@@ -762,7 +792,7 @@ public class WarpDialogManager {
                         .build(),
                 ActionButton.builder(TextUtil.color("&7Remove Password"))
                         .width(150)
-                        .action(DialogAction.customClick((res, aud) -> {
+                        .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 Bukkit.getScheduler().runTask(plugin, () -> {
                                     if (!ensureWarpStillExists(p, warp)) return;
@@ -774,7 +804,7 @@ public class WarpDialogManager {
                         .build(),
                 ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
                         .width(150)
-                        .action(DialogAction.customClick((res, aud) -> {
+                        .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
                             }
@@ -816,7 +846,7 @@ public class WarpDialogManager {
         List<ActionButton> buttons = List.of(
                 ActionButton.builder(TextUtil.color("&#48ab76Save Fee"))
                         .width(150)
-                        .action(DialogAction.customClick((res, aud) -> {
+                        .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 String raw = res.getText("cost");
                                 Bukkit.getScheduler().runTask(plugin, () -> {
@@ -838,7 +868,7 @@ public class WarpDialogManager {
                         .build(),
                 ActionButton.builder(TextUtil.color("&7Set Free ($0)"))
                         .width(150)
-                        .action(DialogAction.customClick((res, aud) -> {
+                        .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 Bukkit.getScheduler().runTask(plugin, () -> {
                                     warps.setCost(warp, 0.0);
@@ -849,7 +879,7 @@ public class WarpDialogManager {
                         .build(),
                 ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
                         .width(150)
-                        .action(DialogAction.customClick((res, aud) -> {
+                        .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
                             }
@@ -885,7 +915,7 @@ public class WarpDialogManager {
         List<ActionButton> buttons = List.of(
                 ActionButton.builder(TextUtil.color("&#48ab76Rename"))
                         .width(150)
-                        .action(DialogAction.customClick((res, aud) -> {
+                        .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 String val = res.getText("new_name");
                                 Bukkit.getScheduler().runTask(plugin, () -> {
@@ -899,7 +929,7 @@ public class WarpDialogManager {
                         .build(),
                 ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
                         .width(150)
-                        .action(DialogAction.customClick((res, aud) -> {
+                        .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
                             }
@@ -937,7 +967,7 @@ public class WarpDialogManager {
         List<ActionButton> buttons = List.of(
                 ActionButton.builder(TextUtil.color("&#48ab76Transfer Ownership"))
                         .width(154)
-                        .action(DialogAction.customClick((res, aud) -> {
+                        .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 String name = res.getText("target");
                                 Bukkit.getScheduler().runTask(plugin, () -> {
@@ -964,7 +994,7 @@ public class WarpDialogManager {
                         .build(),
                 ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
                         .width(154)
-                        .action(DialogAction.customClick((res, aud) -> {
+                        .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
                             }
@@ -1007,7 +1037,7 @@ public class WarpDialogManager {
 
         buttons.add(ActionButton.builder(TextUtil.color("&cBan Player"))
                 .width(150)
-                .action(DialogAction.customClick((res, aud) -> {
+                .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         String name = res.getText("target");
                         Bukkit.getScheduler().runTask(plugin, () -> {
@@ -1030,7 +1060,7 @@ public class WarpDialogManager {
 
         buttons.add(ActionButton.builder(TextUtil.color("&#48ab76Unban Player"))
                 .width(150)
-                .action(DialogAction.customClick((res, aud) -> {
+                .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         String name = res.getText("target");
                         Bukkit.getScheduler().runTask(plugin, () -> {
@@ -1059,7 +1089,7 @@ public class WarpDialogManager {
             buttons.add(ActionButton.builder(TextUtil.color("&7✖ " + label))
                     .tooltip(TextUtil.color("&#7db597Click here &fto unban &f" + label + "&f."))
                     .width(150)
-                    .action(DialogAction.customClick((res, aud) -> {
+                    .action(safeClick((res, aud) -> {
                         if (aud instanceof Player p) {
                             Bukkit.getScheduler().runTask(plugin, () -> {
                                 WarpManager.ActionResult r = warps.unbanPlayer(warp, op);
@@ -1072,7 +1102,7 @@ public class WarpDialogManager {
 
         buttons.add(ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
                 .width(150)
-                .action(DialogAction.customClick((res, aud) -> {
+                .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
                     }
@@ -1111,7 +1141,7 @@ public class WarpDialogManager {
 
         buttons.add(ActionButton.builder(TextUtil.color("&#48ab76Add Player"))
                 .width(150)
-                .action(DialogAction.customClick((res, aud) -> {
+                .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         String name = res.getText("target");
                         Bukkit.getScheduler().runTask(plugin, () -> {
@@ -1134,7 +1164,7 @@ public class WarpDialogManager {
 
         buttons.add(ActionButton.builder(TextUtil.color("&cRemove Player"))
                 .width(150)
-                .action(DialogAction.customClick((res, aud) -> {
+                .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         String name = res.getText("target");
                         Bukkit.getScheduler().runTask(plugin, () -> {
@@ -1163,7 +1193,7 @@ public class WarpDialogManager {
             buttons.add(ActionButton.builder(TextUtil.color("&#7db597✖ " + label))
                     .tooltip(TextUtil.color("&#7db597Click here &fto remove &f" + label + " &ffrom the whitelist."))
                     .width(150)
-                    .action(DialogAction.customClick((res, aud) -> {
+                    .action(safeClick((res, aud) -> {
                         if (aud instanceof Player p) {
                             Bukkit.getScheduler().runTask(plugin, () -> {
                                 WarpManager.ActionResult r = warps.removeWhitelist(warp, op);
@@ -1176,7 +1206,7 @@ public class WarpDialogManager {
 
         buttons.add(ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
                 .width(150)
-                .action(DialogAction.customClick((res, aud) -> {
+                .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
                     }
@@ -1229,7 +1259,7 @@ public class WarpDialogManager {
                             + "\n&7Duration: &#7db597" + TextUtil.formatDuration(cfg.durationSeconds())
                             + "\n\n&#7db597Click here &fto sponsor this warp!"))
                     .width(152)
-                    .action(DialogAction.customClick((res, aud) -> {
+                    .action(safeClick((res, aud) -> {
                         if (aud instanceof Player p) {
                             String msg = res.getText("sponsor_msg");
                             Bukkit.getScheduler().runTask(plugin, () -> {
@@ -1244,7 +1274,7 @@ public class WarpDialogManager {
 
         buttons.add(ActionButton.builder(TextUtil.color("&8« &#7db597Back to Warps"))
                 .width(152)
-                .action(DialogAction.customClick((res, aud) -> {
+                .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> {
                             p.closeDialog();
@@ -1272,7 +1302,7 @@ public class WarpDialogManager {
         List<DialogBody> bodies = new ArrayList<>();
         bodies.add(headerBody(TextUtil.makeGlowingIcon(Material.EMERALD), "&#48ab76Sponsor: &#7db597" + warp.getName()));
         bodies.add(DialogBody.plainMessage(TextUtil.color(
-                "&7Choose an open sponsor slot below to feature &f" + warp.getName() + " &7at the top of &f/w&7."), 320));
+                "&7Choose an open sponsor slot below to feature &f" + warp.getName() + " &7at the top of &f/" + plugin.getBaseCommand() + "&7."), 320));
         if (status != null) bodies.add(DialogBody.plainMessage(TextUtil.color(status), 320));
 
         TextDialogInput msgInput = DialogInput.text("sponsor_msg", TextUtil.color("&#7db597Optional Sponsor Message"))
@@ -1293,7 +1323,7 @@ public class WarpDialogManager {
                                 + "\n&7Ends in &f" + TextUtil.formatDuration(rem)
                                 + (adminCanCancel ? "\n\n&cClick here &7to cancel & refund (Admin)." : "")))
                         .width(152)
-                        .action(DialogAction.customClick((res, aud) -> {
+                        .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 Bukkit.getScheduler().runTask(plugin, () -> {
                                     if (!ensureWarpStillExists(p, warp)) return;
@@ -1314,7 +1344,7 @@ public class WarpDialogManager {
                                 + "\n&7Duration: &#7db597" + TextUtil.formatDuration(cfg.durationSeconds())
                                 + "\n\n&#7db597Click here &fto sponsor!"))
                         .width(152)
-                        .action(DialogAction.customClick((res, aud) -> {
+                        .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 String msg = res.getText("sponsor_msg");
                                 Bukkit.getScheduler().runTask(plugin, () -> {
@@ -1331,7 +1361,7 @@ public class WarpDialogManager {
 
         buttons.add(ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
                 .width(152)
-                .action(DialogAction.customClick((res, aud) -> {
+                .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
                     }
@@ -1367,7 +1397,7 @@ public class WarpDialogManager {
                 ActionButton.builder(TextUtil.color("&cYes, Delete Warp"))
                         .tooltip(TextUtil.color("&cPermanently deletes &f" + warp.getName()))
                         .width(152)
-                        .action(DialogAction.customClick((res, aud) -> {
+                        .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 Bukkit.getScheduler().runTask(plugin, () -> {
                                     if (!ensureWarpStillExists(p, warp)) return;
@@ -1381,7 +1411,7 @@ public class WarpDialogManager {
                 ActionButton.builder(TextUtil.color("&8« &#7db597Cancel"))
                         .tooltip(TextUtil.color("&#7db597Click here &fto go back safely."))
                         .width(152)
-                        .action(DialogAction.customClick((res, aud) -> {
+                        .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
                             }

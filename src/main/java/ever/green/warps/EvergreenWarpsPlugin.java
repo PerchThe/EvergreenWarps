@@ -11,6 +11,8 @@ import ever.green.warps.manager.WarpManager;
 import ever.green.warps.storage.WarpDatabase;
 import org.bukkit.Bukkit;
 import org.bukkit.command.PluginCommand;
+import org.bukkit.entity.Player;
+import org.bukkit.event.HandlerList;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -22,6 +24,9 @@ import java.util.logging.Level;
  * EvergreenWarps — Custom Evergreen player warp plugin with Paper 26.3 Dialogs,
  * Evergreen Chest GUIs, SQLite WAL storage, public ServicesManager API, and
  * zero-data-loss PlayerWarps migration.
+ *
+ * Fully hot-swappable via PlugManX (clean teardown of tasks, listeners, open GUIs/dialogs,
+ * PlaceholderAPI expansion, ServicesManager, Squaremap layers, DB executor, and SQLite WAL).
  */
 public class EvergreenWarpsPlugin extends JavaPlugin {
 
@@ -38,6 +43,17 @@ public class EvergreenWarpsPlugin extends JavaPlugin {
     public void onEnable() {
         saveDefaultConfig();
 
+        // Detect side-by-side /tw mode up front so Squaremap & signs are never touched during init
+        PluginCommand warpCmd = getCommand("warp");
+        PluginCommand testCmd = getCommand("tw");
+        if (warpCmd != null) {
+            baseCommand = getConfig().getString("general.command-label", "w");
+        } else if (testCmd != null) {
+            baseCommand = "tw";
+        }
+        sideBySideTestMode = "tw".equalsIgnoreCase(baseCommand)
+                || Bukkit.getPluginManager().getPlugin("PlayerWarps") != null;
+
         File dbFile = new File(getDataFolder(), "warps.db");
         database = new WarpDatabase(dbFile);
         try {
@@ -49,7 +65,7 @@ public class EvergreenWarpsPlugin extends JavaPlugin {
         }
 
         hooks = new PluginHooks(this);
-        hooks.init();
+        hooks.init(sideBySideTestMode);
 
         warpManager = new WarpManager(this, database, hooks);
         try {
@@ -70,16 +86,12 @@ public class EvergreenWarpsPlugin extends JavaPlugin {
 
         // Register commands (supports both production /warp and side-by-side test /tw builds)
         WarpCommand cmd = new WarpCommand(this, warpManager);
-        PluginCommand warpCmd = getCommand("warp");
-        PluginCommand testCmd = getCommand("tw");
         if (warpCmd != null) {
             warpCmd.setExecutor(cmd);
             warpCmd.setTabCompleter(cmd);
-            baseCommand = getConfig().getString("general.command-label", "w");
         } else if (testCmd != null) {
             testCmd.setExecutor(cmd);
             testCmd.setTabCompleter(cmd);
-            baseCommand = "tw";
         }
         PluginCommand catCmd = getCommand("categorizewarp");
         if (catCmd == null) {
@@ -90,15 +102,18 @@ public class EvergreenWarpsPlugin extends JavaPlugin {
             catCmd.setTabCompleter(cmd);
         }
 
-        sideBySideTestMode = "tw".equalsIgnoreCase(baseCommand)
-                || Bukkit.getPluginManager().getPlugin("PlayerWarps") != null;
         if (sideBySideTestMode) {
             getLogger().info("EvergreenWarps running in side-by-side mode (/" + baseCommand
                     + ") alongside PlayerWarps — signs and Squaremap markers are paused to prevent conflicts.");
         }
 
-        // Register PlaceholderAPI expansion if installed
+        // Register PlaceholderAPI expansion cleanly (replace any stale expansion after hot-swap)
         if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
+            try {
+                var existing = me.clip.placeholderapi.PlaceholderAPIPlugin.getInstance()
+                        .getLocalExpansionManager().getExpansion("evergreenwarps");
+                if (existing != null) existing.unregister();
+            } catch (Throwable ignored) {}
             papiExpansion = new WarpPapiExpansion(this, warpManager);
             papiExpansion.register();
         }
@@ -116,25 +131,51 @@ public class EvergreenWarpsPlugin extends JavaPlugin {
             Bukkit.getScheduler().runTaskTimerAsynchronously(this, () -> warpManager.scheduleMapRefresh(), 20L * 10, 20L * mapIntervalSec);
         }
 
+        // Refresh Brigadier command tree for online players (critical for PlugManX hot-swap!)
+        for (Player online : Bukkit.getOnlinePlayers()) {
+            try { online.updateCommands(); } catch (Throwable ignored) {}
+        }
+
         getLogger().info("EvergreenWarps enabled with " + warpManager.getAllWarps().size()
                 + " warps (" + warpManager.getActiveSponsors().size() + " active sponsors).");
     }
 
     @Override
     public void onDisable() {
+        // 1. Stop all scheduled tasks and Bukkit event listeners first
+        Bukkit.getScheduler().cancelTasks(this);
+        HandlerList.unregisterAll(this);
+
+        // 2. Close any open EvergreenWarps chest GUIs & Paper Dialogs so no stale-ClassLoader screens remain
+        if (guiManager != null) {
+            try { guiManager.closeAllOpenGuis(); } catch (Throwable ignored) {}
+        }
+        if (dialogManager != null) {
+            try { dialogManager.closeAllOpenDialogs(); } catch (Throwable ignored) {}
+        }
+
+        // 3. Unregister external hooks & services
         Bukkit.getServicesManager().unregisterAll(this);
         if (papiExpansion != null) {
             try { papiExpansion.unregister(); } catch (Throwable ignored) {}
+            papiExpansion = null;
         }
-        if (hooks != null) {
+        if (hooks != null && !sideBySideTestMode) {
             hooks.cleanupSquaremap();
         }
+
+        // 4. Drain async DB executor, then checkpoint & close SQLite cleanly
         if (warpManager != null) {
             warpManager.shutdown();
+            warpManager = null;
         }
         if (database != null) {
             database.close();
+            database = null;
         }
+        guiManager = null;
+        dialogManager = null;
+        hooks = null;
     }
 
     public WarpDatabase getDatabase() { return database; }

@@ -1056,9 +1056,10 @@ public class WarpManager implements EvergreenWarpsAPI {
         }
 
         // Load destination chunk asynchronously (0ms main-thread stall) before checking safety & teleporting
-        rawTarget.getWorld().getChunkAtAsync(rawTarget).thenAccept(chunk ->
-                Bukkit.getScheduler().runTask(plugin, () -> completeTeleport(player, warp, rawTarget, bypass, tpCdSec))
-        );
+        rawTarget.getWorld().getChunkAtAsync(rawTarget).thenAccept(chunk -> {
+            if (!plugin.isEnabled()) return;
+            Bukkit.getScheduler().runTask(plugin, () -> completeTeleport(player, warp, rawTarget, bypass, tpCdSec));
+        });
         return true;
     }
 
@@ -1118,7 +1119,7 @@ public class WarpManager implements EvergreenWarpsAPI {
         hooks.saveBackLocation(player);
         Location finalTarget = target;
         player.teleportAsync(finalTarget).thenAccept(ok -> {
-            if (!ok) return;
+            if (!ok || !plugin.isEnabled()) return;
             Bukkit.getScheduler().runTask(plugin, () -> {
                 if (!player.isOnline()) return;
 

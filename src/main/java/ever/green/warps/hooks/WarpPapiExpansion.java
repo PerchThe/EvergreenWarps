@@ -55,6 +55,7 @@ public class WarpPapiExpansion extends PlaceholderExpansion {
 
     @Override
     public @Nullable String onRequest(OfflinePlayer offlinePlayer, @NotNull String params) {
+        if (!plugin.isEnabled()) return null;
         String lower = params.toLowerCase(Locale.ROOT);
         if (lower.equals("total")) {
             return String.valueOf(warps.getAllWarps().size());

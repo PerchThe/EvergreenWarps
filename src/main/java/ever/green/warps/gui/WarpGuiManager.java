@@ -52,6 +52,16 @@ public class WarpGuiManager implements Listener {
         this.warps = warps;
     }
 
+    public void closeAllOpenGuis() {
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            try {
+                if (p.getOpenInventory().getTopInventory().getHolder() instanceof WarpGuiHolder) {
+                    p.closeInventory();
+                }
+            } catch (Throwable ignored) {}
+        }
+    }
+
     // ---- Hub Menu (/w) — 1:1 Slot Parity ----
 
     public void openHub(Player player) {
@@ -136,7 +146,7 @@ public class WarpGuiManager implements Listener {
                         "&#7db597Sponsor Slot #" + cfg.slot(),
                         false,
                         List.of(
-                                "&7Feature your warp right at the top of &f/w&7!",
+                                "&7Feature your warp right at the top of &f/" + plugin.getBaseCommand() + "&7!",
                                 "",
                                 "&7Price: &#48ab76" + plugin.getHooks().formatMoney(cfg.price()),
                                 "&7Duration: &#7db597" + TextUtil.formatDuration(cfg.durationSeconds()),

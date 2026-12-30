@@ -62,12 +62,12 @@ public class PluginHooks {
         this.plugin = plugin;
     }
 
-    public void init() {
+    public void init(boolean skipSquaremap) {
         setupVault();
         griefPreventionPresent = Bukkit.getPluginManager().isPluginEnabled("GriefPrevention");
         worldGuardPresent = Bukkit.getPluginManager().isPluginEnabled("WorldGuard");
         essentialsPresent = Bukkit.getPluginManager().isPluginEnabled("Essentials");
-        squaremapPresent = Bukkit.getPluginManager().isPluginEnabled("squaremap");
+        squaremapPresent = !skipSquaremap && Bukkit.getPluginManager().isPluginEnabled("squaremap");
         if (squaremapPresent && plugin.getConfig().getBoolean("map-markers.squaremap-enabled", true)) {
             setupSquaremapLayers();
         }
@@ -223,7 +223,7 @@ public class PluginHooks {
                 SimpleLayerProvider provider = mapLayers.get(warp.getWorld().toLowerCase(Locale.ROOT));
                 if (provider == null) continue;
 
-                String tooltip = "<b>/w " + escapeHtml(warp.getName()) + "</b>"
+                String tooltip = "<b>/" + plugin.getBaseCommand() + " " + escapeHtml(warp.getName()) + "</b>"
                         + "<br>Owner: " + escapeHtml(warp.getOwnerName())
                         + "<br>Category: " + escapeHtml(warp.getCategory().getDisplayName())
                         + "<br>Visits: " + warp.getVisits();

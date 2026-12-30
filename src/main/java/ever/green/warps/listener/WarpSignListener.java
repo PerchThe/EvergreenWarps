@@ -47,6 +47,9 @@ public class WarpSignListener implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         warps.handlePlayerQuit(event.getPlayer().getUniqueId());
+        if (plugin.getDialogManager() != null) {
+            plugin.getDialogManager().handlePlayerQuit(event.getPlayer().getUniqueId());
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)

@@ -497,6 +497,9 @@ public class WarpDatabase implements AutoCloseable {
     @Override
     public synchronized void close() {
         if (connection != null) {
+            try (Statement st = connection.createStatement()) {
+                st.execute("PRAGMA wal_checkpoint(TRUNCATE);");
+            } catch (SQLException ignored) {}
             try {
                 connection.close();
             } catch (SQLException ignored) {}
