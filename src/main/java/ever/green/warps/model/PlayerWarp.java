@@ -3,6 +3,7 @@ package ever.green.warps.model;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.inventory.ItemStack;
 
 import java.util.Collections;
 import java.util.Map;
@@ -40,6 +41,9 @@ public class PlayerWarp {
     private long sponsorStartedAt;
     private long sponsorExpiresAt;
     private String sponsorMessage;
+
+    // Transient cached icon ItemStack (cloned on read, invalidated on icon/owner change)
+    private transient volatile ItemStack cachedBaseIcon;
 
     // Relational collections cached in memory for zero-lag GUI rendering
     private final Map<UUID, Integer> ratings = new ConcurrentHashMap<>();
@@ -84,10 +88,16 @@ public class PlayerWarp {
     public void setName(String name) { this.name = name; }
 
     public UUID getOwnerUuid() { return ownerUuid; }
-    public void setOwnerUuid(UUID ownerUuid) { this.ownerUuid = ownerUuid; }
+    public void setOwnerUuid(UUID ownerUuid) {
+        this.ownerUuid = ownerUuid;
+        this.cachedBaseIcon = null;
+    }
 
     public String getOwnerName() { return ownerName; }
-    public void setOwnerName(String ownerName) { this.ownerName = ownerName != null ? ownerName : "Unknown"; }
+    public void setOwnerName(String ownerName) {
+        this.ownerName = ownerName != null ? ownerName : "Unknown";
+        this.cachedBaseIcon = null;
+    }
 
     public String getWorld() { return world; }
     public double getX() { return x; }
@@ -118,13 +128,25 @@ public class PlayerWarp {
     public void setCategory(WarpCategory category) { this.category = category != null ? category : WarpCategory.OTHERS; }
 
     public String getIconMaterial() { return iconMaterial; }
-    public void setIconMaterial(String iconMaterial) { this.iconMaterial = iconMaterial; }
+    public void setIconMaterial(String iconMaterial) {
+        this.iconMaterial = iconMaterial;
+        this.cachedBaseIcon = null;
+    }
 
     public byte[] getIconBytes() { return iconBytes; }
-    public void setIconBytes(byte[] iconBytes) { this.iconBytes = iconBytes; }
+    public void setIconBytes(byte[] iconBytes) {
+        this.iconBytes = iconBytes;
+        this.cachedBaseIcon = null;
+    }
 
     public String getLegacyIconBase64() { return legacyIconBase64; }
-    public void setLegacyIconBase64(String legacyIconBase64) { this.legacyIconBase64 = legacyIconBase64; }
+    public void setLegacyIconBase64(String legacyIconBase64) {
+        this.legacyIconBase64 = legacyIconBase64;
+        this.cachedBaseIcon = null;
+    }
+
+    public ItemStack getCachedBaseIcon() { return cachedBaseIcon; }
+    public void setCachedBaseIcon(ItemStack icon) { this.cachedBaseIcon = icon; }
 
     public double getCost() { return cost; }
     public void setCost(double cost) { this.cost = Math.max(0.0, cost); }

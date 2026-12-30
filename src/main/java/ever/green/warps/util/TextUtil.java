@@ -39,11 +39,14 @@ public final class TextUtil {
 
     public static Component color(String raw) {
         if (raw == null || raw.isEmpty()) return Component.empty();
-        String normalized = BRACE_HEX_PATTERN.matcher(raw).replaceAll("&#$1");
-        if (normalized.contains("<") && normalized.contains(">") && !normalized.contains("&")) {
-            return MINI.deserialize(normalized).decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
-        }
+        String normalized = raw.indexOf('\u00A7') >= 0 ? raw.replace('\u00A7', '&') : raw;
+        normalized = BRACE_HEX_PATTERN.matcher(normalized).replaceAll("&#$1");
         return LEGACY.deserialize(normalized).decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
+    }
+
+    public static Component mini(String raw) {
+        if (raw == null || raw.isEmpty()) return Component.empty();
+        return MINI.deserialize(raw).decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
     }
 
     public static List<Component> lore(String... lines) {
@@ -226,16 +229,53 @@ public final class TextUtil {
         if (text == null || text.isBlank()) return out;
         String[] words = text.trim().split("\\s+");
         StringBuilder cur = new StringBuilder();
+        String activeColor = prefix != null ? prefix : "";
         for (String w : words) {
             if (!cur.isEmpty() && stripColors(cur + " " + w).length() > maxChars) {
-                out.add(prefix + cur);
+                String line = activeColor + cur;
+                out.add(line);
+                activeColor = extractLastColors(line, prefix != null ? prefix : "");
                 cur = new StringBuilder(w);
             } else {
                 if (!cur.isEmpty()) cur.append(' ');
                 cur.append(w);
             }
         }
-        if (!cur.isEmpty()) out.add(prefix + cur);
+        if (!cur.isEmpty()) out.add(activeColor + cur);
         return out;
+    }
+
+    private static String extractLastColors(String line, String fallback) {
+        String normalized = line.replace('\u00A7', '&');
+        normalized = BRACE_HEX_PATTERN.matcher(normalized).replaceAll("&#$1");
+        String lastColor = fallback;
+        StringBuilder formats = new StringBuilder();
+        for (int i = 0; i < normalized.length() - 1; i++) {
+            if (normalized.charAt(i) != '&') continue;
+            char next = normalized.charAt(i + 1);
+            if (next == '#' && i + 7 < normalized.length()) {
+                String hex = normalized.substring(i, i + 8);
+                if (HEX_AMP_PATTERN.matcher(hex).matches()) {
+                    lastColor = hex;
+                    formats.setLength(0);
+                    i += 7;
+                }
+            } else {
+                char lower = Character.toLowerCase(next);
+                if ((lower >= '0' && lower <= '9') || (lower >= 'a' && lower <= 'f')) {
+                    lastColor = "&" + lower;
+                    formats.setLength(0);
+                    i++;
+                } else if (lower == 'r') {
+                    lastColor = fallback;
+                    formats.setLength(0);
+                    i++;
+                } else if (lower >= 'k' && lower <= 'o') {
+                    formats.append('&').append(lower);
+                    i++;
+                }
+            }
+        }
+        return lastColor + formats;
     }
 }

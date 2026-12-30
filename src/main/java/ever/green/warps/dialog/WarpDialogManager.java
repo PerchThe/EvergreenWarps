@@ -80,10 +80,21 @@ public class WarpDialogManager {
     }
 
     private void show(Player player, Dialog dialog, boolean silent) {
-        if (!silent) {
+        if (!silent && plugin.getHooks().shouldPlayMenuSound(player)) {
             player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.25f, 1.3f);
         }
         player.showDialog(dialog);
+    }
+
+    /**
+     * Guards every Dialog button callback against stale warps deleted concurrently
+     * (e.g., by an admin or from another window) so deleted warps can never be ghost-saved.
+     */
+    private boolean ensureWarpStillExists(Player player, PlayerWarp warp) {
+        if (warps.getWarpById(warp.getId()).isPresent()) return true;
+        player.closeDialog();
+        player.sendMessage(TextUtil.color(TextUtil.PREFIX + "Warp &#7db597" + warp.getName() + " &fno longer exists."));
+        return false;
     }
 
     // -------------------------------------------------------------------------
@@ -95,7 +106,9 @@ public class WarpDialogManager {
     }
 
     public void openManageWarp(Player player, PlayerWarp warp, String status, boolean silent) {
+        if (!ensureWarpStillExists(player, warp)) return;
         if (!warps.canManage(player, warp)) {
+            player.closeDialog();
             player.sendMessage(TextUtil.color(TextUtil.PREFIX + "You don't have permission to manage &#7db597" + warp.getName() + "&f."));
             return;
         }
@@ -150,6 +163,7 @@ public class WarpDialogManager {
                 .action(DialogAction.customClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> {
+                            if (!ensureWarpStillExists(p, warp)) return;
                             WarpManager.ActionResult r = warps.setIconFromItem(warp, p.getInventory().getItemInMainHand());
                             openManageWarp(p, warp, (r.ok() ? "&#48ab76✓ " : "&c✖ ") + r.message(), true);
                         });
@@ -163,6 +177,7 @@ public class WarpDialogManager {
                 .action(DialogAction.customClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> {
+                            if (!ensureWarpStillExists(p, warp)) return;
                             warps.resetIcon(warp);
                             openManageWarp(p, warp, "&#48ab76✓ Reset warp icon to your player head.", true);
                         });
@@ -176,6 +191,7 @@ public class WarpDialogManager {
                 .action(DialogAction.customClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> {
+                            if (!ensureWarpStillExists(p, warp)) return;
                             WarpManager.ActionResult r = warps.relocateWarp(p, warp);
                             openManageWarp(p, warp, (r.ok() ? "&#48ab76✓ " : "&c✖ ") + r.message(), true);
                         });
@@ -188,7 +204,10 @@ public class WarpDialogManager {
                 .width(154)
                 .action(DialogAction.customClick((res, aud) -> {
                     if (aud instanceof Player p) {
-                        Bukkit.getScheduler().runTask(plugin, () -> openRenameDialog(p, warp, null));
+                        Bukkit.getScheduler().runTask(plugin, () -> {
+                            if (!ensureWarpStillExists(p, warp)) return;
+                            openRenameDialog(p, warp, null);
+                        });
                     }
                 }, cb))
                 .build());
@@ -200,6 +219,7 @@ public class WarpDialogManager {
                 .action(DialogAction.customClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> {
+                            if (!ensureWarpStillExists(p, warp)) return;
                             warps.setLocked(warp, !warp.isLocked());
                             openManageWarp(p, warp, "&#48ab76✓ Warp is now " + (warp.isLocked() ? "&clocked" : "&#48ab76unlocked") + "&f.", true);
                         });
@@ -214,6 +234,7 @@ public class WarpDialogManager {
                 .action(DialogAction.customClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> {
+                            if (!ensureWarpStillExists(p, warp)) return;
                             warps.setWhitelistEnabled(warp, !warp.isWhitelistEnabled());
                             openManageWarp(p, warp, "&#48ab76✓ Whitelist mode " + (warp.isWhitelistEnabled() ? "enabled" : "disabled") + ".", true);
                         });
@@ -324,10 +345,15 @@ public class WarpDialogManager {
     // -------------------------------------------------------------------------
 
     public void openDescriptionDialog(Player player, PlayerWarp warp, String draft, String status) {
+        if (!ensureWarpStillExists(player, warp)) return;
+        int maxVisible = plugin.getConfig().getInt("general.max-description-length", 50);
+        int curVisible = draft == null ? 0 : TextUtil.stripColors(draft).length();
+
         List<DialogBody> bodies = new ArrayList<>();
         bodies.add(headerBody(TextUtil.makeGlowingIcon(Material.WRITABLE_BOOK), "&#48ab76Description: &#7db597" + warp.getName()));
         bodies.add(DialogBody.plainMessage(TextUtil.color(
-                "&7Supports color codes (&a&l, &#48ab76hex&7). Leave blank to clear."), 320));
+                "&7Supports color codes (&a&l, &#48ab76hex&7). Max &f" + maxVisible
+                        + " &7visible chars (&f" + curVisible + "/" + maxVisible + "&7). Leave blank to clear."), 320));
 
         if (draft != null && !draft.isBlank()) {
             bodies.add(DialogBody.plainMessage(TextUtil.color("&7Preview: &f" + draft), 320));
@@ -336,10 +362,10 @@ public class WarpDialogManager {
             bodies.add(DialogBody.plainMessage(TextUtil.color(status), 320));
         }
 
-        int maxLen = plugin.getConfig().getInt("general.max-description-length", 50);
+        // Allow generous raw length (240) so hex codes like &#48ab76 don't consume the visible limit
         TextDialogInput input = DialogInput.text("desc", TextUtil.color("&#48ab76Warp Description"))
                 .width(300)
-                .maxLength(maxLen)
+                .maxLength(240)
                 .initial(draft != null ? draft : "")
                 .build();
 
@@ -352,8 +378,10 @@ public class WarpDialogManager {
                             if (aud instanceof Player p) {
                                 String val = res.getText("desc");
                                 Bukkit.getScheduler().runTask(plugin, () -> {
-                                    warps.setDescription(warp, val);
-                                    openManageWarp(p, warp, "&#48ab76✓ Updated description!", true);
+                                    if (!ensureWarpStillExists(p, warp)) return;
+                                    WarpManager.ActionResult r = warps.updateDescription(warp, val);
+                                    if (r.ok()) openManageWarp(p, warp, "&#48ab76✓ " + r.message(), true);
+                                    else openDescriptionDialog(p, warp, val, "&c✖ " + r.message());
                                 });
                             }
                         }, cb))
@@ -374,6 +402,7 @@ public class WarpDialogManager {
                         .action(DialogAction.customClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 Bukkit.getScheduler().runTask(plugin, () -> {
+                                    if (!ensureWarpStillExists(p, warp)) return;
                                     warps.setDescription(warp, null);
                                     openManageWarp(p, warp, "&#48ab76✓ Cleared description.", true);
                                 });
@@ -409,7 +438,9 @@ public class WarpDialogManager {
     // -------------------------------------------------------------------------
 
     public void openCategoryPicker(Player player, PlayerWarp warp, boolean returnToManage) {
+        if (!ensureWarpStillExists(player, warp)) return;
         if (!warps.canManage(player, warp)) {
+            player.closeDialog();
             player.sendMessage(TextUtil.color(TextUtil.PREFIX + "You don't own &#7db597" + warp.getName() + "&f."));
             return;
         }
@@ -431,6 +462,7 @@ public class WarpDialogManager {
                     .action(DialogAction.customClick((res, aud) -> {
                         if (aud instanceof Player p) {
                             Bukkit.getScheduler().runTask(plugin, () -> {
+                                if (!ensureWarpStillExists(p, warp)) return;
                                 warps.setCategory(warp, cat);
                                 if (returnToManage) {
                                     openManageWarp(p, warp, "&#48ab76✓ Category set to &#7db597" + cat.getDisplayName() + "&f.", true);
@@ -543,6 +575,7 @@ public class WarpDialogManager {
     }
 
     public void openRateWarp(Player player, PlayerWarp warp, String status, boolean silent) {
+        if (!ensureWarpStillExists(player, warp)) return;
         List<DialogBody> bodies = new ArrayList<>();
         bodies.add(headerBody(warps.resolveBaseIcon(warp), "&#48ab76Rate Warp: &#7db597" + warp.getName()));
 
@@ -554,6 +587,20 @@ public class WarpDialogManager {
                 "&7Owner: &f" + warp.getOwnerName() + " &8• &7Average: " + avg
                         + (myRating != null ? "\n&7Your rating: &e" + "★".repeat(myRating) : "")), 320));
 
+        String cannotRateReason = null;
+        if (warp.isOwner(player.getUniqueId())) {
+            cannotRateReason = "&7You cannot rate your own warp.";
+        } else if (plugin.getConfig().getBoolean("general.block-altaccount-rating", true)
+                && player.hasPermission("altaccount") && !warps.hasAdminBypass(player)) {
+            cannotRateReason = "&cAlt accounts are not allowed to rate warps.";
+        } else if (plugin.getConfig().getBoolean("general.block-banned-from-rating", true)
+                && warp.isBanned(player.getUniqueId()) && !warps.hasAdminBypass(player)) {
+            cannotRateReason = "&cYou cannot rate a warp you are banned from.";
+        }
+        if (cannotRateReason != null && status == null) {
+            bodies.add(DialogBody.plainMessage(TextUtil.color(cannotRateReason), 320));
+        }
+
         if (status != null) {
             bodies.add(DialogBody.plainMessage(TextUtil.color(status), 320));
         }
@@ -561,21 +608,24 @@ public class WarpDialogManager {
         ClickCallback.Options cb = opts();
         List<ActionButton> buttons = new ArrayList<>();
 
-        for (int s = 1; s <= 5; s++) {
-            final int stars = s;
-            String starStr = "&e" + "★".repeat(stars) + "&8" + "★".repeat(5 - stars);
-            buttons.add(ActionButton.builder(TextUtil.color(starStr + " &f(" + stars + ")"))
-                    .tooltip(TextUtil.color("&#7db597Click here &fto rate &f" + warp.getName() + " &e" + stars + " ★&f!"))
-                    .width(150)
-                    .action(DialogAction.customClick((res, aud) -> {
-                        if (aud instanceof Player p) {
-                            Bukkit.getScheduler().runTask(plugin, () -> {
-                                WarpManager.ActionResult r = warps.rateWarp(p, warp, stars);
-                                openRateWarp(p, warp, (r.ok() ? "&#48ab76✓ " : "&c✖ ") + r.message(), true);
-                            });
-                        }
-                    }, cb))
-                    .build());
+        if (cannotRateReason == null) {
+            for (int s = 1; s <= 5; s++) {
+                final int stars = s;
+                String starStr = "&e" + "★".repeat(stars) + "&8" + "★".repeat(5 - stars);
+                buttons.add(ActionButton.builder(TextUtil.color(starStr + " &f(" + stars + ")"))
+                        .tooltip(TextUtil.color("&#7db597Click here &fto rate &f" + warp.getName() + " &e" + stars + " ★&f!"))
+                        .width(150)
+                        .action(DialogAction.customClick((res, aud) -> {
+                            if (aud instanceof Player p) {
+                                Bukkit.getScheduler().runTask(plugin, () -> {
+                                    if (!ensureWarpStillExists(p, warp)) return;
+                                    WarpManager.ActionResult r = warps.rateWarp(p, warp, stars);
+                                    openRateWarp(p, warp, (r.ok() ? "&#48ab76✓ " : "&c✖ ") + r.message(), true);
+                                });
+                            }
+                        }, cb))
+                        .build());
+            }
         }
 
         boolean isFav = warp.isFavouritedBy(player.getUniqueId());
@@ -585,6 +635,7 @@ public class WarpDialogManager {
                 .action(DialogAction.customClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> {
+                            if (!ensureWarpStillExists(p, warp)) return;
                             boolean added = warps.toggleFavourite(p, warp);
                             openRateWarp(p, warp, added ? "&#48ab76✓ Added to favourites!" : "&7Removed from favourites.", true);
                         });
@@ -599,6 +650,7 @@ public class WarpDialogManager {
                     .action(DialogAction.customClick((res, aud) -> {
                         if (aud instanceof Player p) {
                             Bukkit.getScheduler().runTask(plugin, () -> {
+                                if (!ensureWarpStillExists(p, warp)) return;
                                 warps.removeRating(p, warp);
                                 openRateWarp(p, warp, "&7Removed your rating.", true);
                             });
@@ -699,6 +751,7 @@ public class WarpDialogManager {
                             if (aud instanceof Player p) {
                                 String pw = res.getText("password");
                                 Bukkit.getScheduler().runTask(plugin, () -> {
+                                    if (!ensureWarpStillExists(p, warp)) return;
                                     warps.setPassword(warp, pw);
                                     openManageWarp(p, warp, warp.hasPassword()
                                             ? "&#48ab76✓ Warp password updated!"
@@ -712,6 +765,7 @@ public class WarpDialogManager {
                         .action(DialogAction.customClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 Bukkit.getScheduler().runTask(plugin, () -> {
+                                    if (!ensureWarpStillExists(p, warp)) return;
                                     warps.setPassword(warp, null);
                                     openManageWarp(p, warp, "&#48ab76✓ Warp password removed.", true);
                                 });
@@ -835,6 +889,7 @@ public class WarpDialogManager {
                             if (aud instanceof Player p) {
                                 String val = res.getText("new_name");
                                 Bukkit.getScheduler().runTask(plugin, () -> {
+                                    if (!ensureWarpStillExists(p, warp)) return;
                                     WarpManager.ActionResult r = warps.renameWarp(p, warp, val);
                                     if (r.ok()) openManageWarp(p, warp, "&#48ab76✓ " + r.message(), true);
                                     else openRenameDialog(p, warp, "&c✖ " + r.message());
@@ -886,11 +941,16 @@ public class WarpDialogManager {
                             if (aud instanceof Player p) {
                                 String name = res.getText("target");
                                 Bukkit.getScheduler().runTask(plugin, () -> {
+                                    if (!ensureWarpStillExists(p, warp)) return;
                                     if (name == null || name.isBlank()) {
                                         openTransferDialog(p, warp, "&cEnter a player username.");
                                         return;
                                     }
-                                    OfflinePlayer target = Bukkit.getOfflinePlayer(name.trim());
+                                    OfflinePlayer target = warps.resolveCachedPlayer(name).orElse(null);
+                                    if (target == null) {
+                                        openTransferDialog(p, warp, "&c✖ Player '" + name.trim() + "' has never joined Evergreen.");
+                                        return;
+                                    }
                                     WarpManager.ActionResult r = warps.transferWarp(p, warp, target);
                                     if (r.ok()) {
                                         p.closeDialog();
@@ -951,11 +1011,17 @@ public class WarpDialogManager {
                     if (aud instanceof Player p) {
                         String name = res.getText("target");
                         Bukkit.getScheduler().runTask(plugin, () -> {
+                            if (!ensureWarpStillExists(p, warp)) return;
                             if (name == null || name.isBlank()) {
                                 openBansDialog(p, warp, "&cEnter a username to ban.");
                                 return;
                             }
-                            WarpManager.ActionResult r = warps.banPlayer(warp, Bukkit.getOfflinePlayer(name.trim()), null);
+                            OfflinePlayer target = warps.resolveCachedPlayer(name).orElse(null);
+                            if (target == null) {
+                                openBansDialog(p, warp, "&c✖ Player '" + name.trim() + "' was not found.");
+                                return;
+                            }
+                            WarpManager.ActionResult r = warps.banPlayer(warp, target, null);
                             openBansDialog(p, warp, (r.ok() ? "&#48ab76✓ " : "&c✖ ") + r.message());
                         });
                     }
@@ -968,11 +1034,17 @@ public class WarpDialogManager {
                     if (aud instanceof Player p) {
                         String name = res.getText("target");
                         Bukkit.getScheduler().runTask(plugin, () -> {
+                            if (!ensureWarpStillExists(p, warp)) return;
                             if (name == null || name.isBlank()) {
                                 openBansDialog(p, warp, "&cEnter a username to unban.");
                                 return;
                             }
-                            WarpManager.ActionResult r = warps.unbanPlayer(warp, Bukkit.getOfflinePlayer(name.trim()));
+                            OfflinePlayer target = warps.resolveCachedPlayer(name).orElse(null);
+                            if (target == null) {
+                                openBansDialog(p, warp, "&c✖ Player '" + name.trim() + "' was not found.");
+                                return;
+                            }
+                            WarpManager.ActionResult r = warps.unbanPlayer(warp, target);
                             openBansDialog(p, warp, (r.ok() ? "&#48ab76✓ " : "&c✖ ") + r.message());
                         });
                     }
@@ -1043,11 +1115,17 @@ public class WarpDialogManager {
                     if (aud instanceof Player p) {
                         String name = res.getText("target");
                         Bukkit.getScheduler().runTask(plugin, () -> {
+                            if (!ensureWarpStillExists(p, warp)) return;
                             if (name == null || name.isBlank()) {
                                 openWhitelistDialog(p, warp, "&cEnter a username to whitelist.");
                                 return;
                             }
-                            WarpManager.ActionResult r = warps.addWhitelist(warp, Bukkit.getOfflinePlayer(name.trim()));
+                            OfflinePlayer target = warps.resolveCachedPlayer(name).orElse(null);
+                            if (target == null) {
+                                openWhitelistDialog(p, warp, "&c✖ Player '" + name.trim() + "' was not found.");
+                                return;
+                            }
+                            WarpManager.ActionResult r = warps.addWhitelist(warp, target);
                             openWhitelistDialog(p, warp, "&#48ab76✓ " + r.message());
                         });
                     }
@@ -1060,11 +1138,17 @@ public class WarpDialogManager {
                     if (aud instanceof Player p) {
                         String name = res.getText("target");
                         Bukkit.getScheduler().runTask(plugin, () -> {
+                            if (!ensureWarpStillExists(p, warp)) return;
                             if (name == null || name.isBlank()) {
                                 openWhitelistDialog(p, warp, "&cEnter a username to remove.");
                                 return;
                             }
-                            WarpManager.ActionResult r = warps.removeWhitelist(warp, Bukkit.getOfflinePlayer(name.trim()));
+                            OfflinePlayer target = warps.resolveCachedPlayer(name).orElse(null);
+                            if (target == null) {
+                                openWhitelistDialog(p, warp, "&c✖ Player '" + name.trim() + "' was not found.");
+                                return;
+                            }
+                            WarpManager.ActionResult r = warps.removeWhitelist(warp, target);
                             openWhitelistDialog(p, warp, "&#48ab76✓ " + r.message());
                         });
                     }
@@ -1203,10 +1287,25 @@ public class WarpDialogManager {
             PlayerWarp occ = active.get(cfg.slot());
             if (occ != null) {
                 long rem = Math.max(0L, (occ.getSponsorExpiresAt() - System.currentTimeMillis()) / 1000L);
+                boolean adminCanCancel = warps.isSponsorAdmin(player);
                 buttons.add(ActionButton.builder(TextUtil.color("&7Slot #" + cfg.slot() + " (" + occ.getName() + ")"))
-                        .tooltip(TextUtil.color("&7Occupied by &#7db597" + occ.getName() + "\n&7Ends in &f" + TextUtil.formatDuration(rem)))
+                        .tooltip(TextUtil.color("&7Occupied by &#7db597" + occ.getName()
+                                + "\n&7Ends in &f" + TextUtil.formatDuration(rem)
+                                + (adminCanCancel ? "\n\n&cClick here &7to cancel & refund (Admin)." : "")))
                         .width(152)
-                        .action(DialogAction.customClick((res, aud) -> {}, cb))
+                        .action(DialogAction.customClick((res, aud) -> {
+                            if (aud instanceof Player p) {
+                                Bukkit.getScheduler().runTask(plugin, () -> {
+                                    if (!ensureWarpStillExists(p, warp)) return;
+                                    if (warps.isSponsorAdmin(p)) {
+                                        WarpManager.ActionResult r = warps.cancelSponsorWithRefund(p, occ);
+                                        openSponsorSlotsForWarp(p, warp, (r.ok() ? "&#48ab76✓ " : "&c✖ ") + r.message());
+                                    } else {
+                                        openSponsorSlotsForWarp(p, warp, "&7Slot #" + cfg.slot() + " is occupied by &#7db597" + occ.getName() + " &7for " + TextUtil.formatDuration(rem) + ".");
+                                    }
+                                });
+                            }
+                        }, cb))
                         .build());
             } else {
                 buttons.add(ActionButton.builder(TextUtil.color("&#48ab76Slot #" + cfg.slot() + " &8• &f" + plugin.getHooks().formatMoney(cfg.price())))
@@ -1219,6 +1318,7 @@ public class WarpDialogManager {
                             if (aud instanceof Player p) {
                                 String msg = res.getText("sponsor_msg");
                                 Bukkit.getScheduler().runTask(plugin, () -> {
+                                    if (!ensureWarpStillExists(p, warp)) return;
                                     WarpManager.ActionResult r = warps.purchaseSponsor(p, warp, cfg.slot(), msg);
                                     if (r.ok()) openManageWarp(p, warp, "&#48ab76✓ " + r.message(), true);
                                     else openSponsorSlotsForWarp(p, warp, "&c✖ " + r.message());
@@ -1270,6 +1370,7 @@ public class WarpDialogManager {
                         .action(DialogAction.customClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 Bukkit.getScheduler().runTask(plugin, () -> {
+                                    if (!ensureWarpStillExists(p, warp)) return;
                                     WarpManager.ActionResult r = warps.deleteWarp(p, warp);
                                     p.closeDialog();
                                     p.sendMessage(TextUtil.color(TextUtil.PREFIX + r.message()));

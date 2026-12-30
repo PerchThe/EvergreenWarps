@@ -416,8 +416,13 @@ public class WarpGuiManager implements Listener {
                     )));
         }
 
-        inv.setItem(53, TextUtil.makeIcon(Material.ENDER_PEARL, "&#48ab76My Warps", false,
-                List.of("&7View and manage your own warps.", "", "&#7db597Click here &fto open!")));
+        if (screen == WarpGuiHolder.Screen.MY_WARPS) {
+            inv.setItem(53, TextUtil.makeIcon(Material.COMPASS, "&#48ab76All Warps", false,
+                    List.of("&7Browse every public player warp on Evergreen.", "", "&#7db597Click here &fto browse!")));
+        } else {
+            inv.setItem(53, TextUtil.makeIcon(Material.ENDER_PEARL, "&#48ab76My Warps", false,
+                    List.of("&7View and manage your own warps.", "", "&#7db597Click here &fto open!")));
+        }
 
         player.openInventory(inv);
     }
@@ -555,35 +560,42 @@ public class WarpGuiManager implements Listener {
         PlayerWarp clickedWarp = holder.getWarpSlots().get(slot);
         if (clickedWarp != null) {
             playClick(player);
+            // Re-validate warp still exists (guards against concurrent delete while GUI was open)
+            PlayerWarp liveWarp = warps.getWarpById(clickedWarp.getId()).orElse(null);
+            if (liveWarp == null) {
+                player.sendMessage(TextUtil.color(TextUtil.PREFIX + "Warp &#7db597" + clickedWarp.getName() + " &fno longer exists."));
+                reopen(player, holder);
+                return;
+            }
             // Admin Shift+Right-Click on sponsored warp in Hub -> cancel sponsor with refund
             if (holder.getScreen() == WarpGuiHolder.Screen.HUB
                     && click == ClickType.SHIFT_RIGHT
-                    && clickedWarp.isSponsorActive()
+                    && liveWarp.isSponsorActive()
                     && warps.isSponsorAdmin(player)) {
-                WarpManager.ActionResult r = warps.cancelSponsorWithRefund(player, clickedWarp);
+                WarpManager.ActionResult r = warps.cancelSponsorWithRefund(player, liveWarp);
                 player.sendMessage(TextUtil.color(TextUtil.PREFIX + r.message()));
                 openHub(player);
                 return;
             }
             if (click.isShiftClick()) {
-                boolean added = warps.toggleFavourite(player, clickedWarp);
+                boolean added = warps.toggleFavourite(player, liveWarp);
                 player.sendMessage(TextUtil.color(TextUtil.PREFIX + (added
-                        ? "Added &#48ab76" + clickedWarp.getName() + " &fto your favourites!"
-                        : "Removed &#48ab76" + clickedWarp.getName() + " &ffrom your favourites.")));
+                        ? "Added &#48ab76" + liveWarp.getName() + " &fto your favourites!"
+                        : "Removed &#48ab76" + liveWarp.getName() + " &ffrom your favourites.")));
                 reopen(player, holder);
                 return;
             }
             if (click.isRightClick()) {
                 player.closeInventory();
-                if (warps.canManage(player, clickedWarp)) {
-                    plugin.getDialogManager().openManageWarp(player, clickedWarp);
+                if (warps.canManage(player, liveWarp)) {
+                    plugin.getDialogManager().openManageWarp(player, liveWarp);
                 } else {
-                    plugin.getDialogManager().openRateWarp(player, clickedWarp);
+                    plugin.getDialogManager().openRateWarp(player, liveWarp);
                 }
                 return;
             }
             player.closeInventory();
-            warps.teleportPlayer(player, clickedWarp);
+            warps.teleportPlayer(player, liveWarp);
             return;
         }
 
@@ -663,6 +675,7 @@ public class WarpGuiManager implements Listener {
                 openHub(player);
             }
             case 46 -> {
+                if (holder.getScreen() == WarpGuiHolder.Screen.PLAYER_WARPS) return;
                 playClick(player);
                 if (click.isRightClick() && holder.getSearchQuery() != null) {
                     openBrowser(player, holder.getCategory() != null ? WarpGuiHolder.Screen.CATEGORY : WarpGuiHolder.Screen.ALL,
@@ -711,7 +724,11 @@ public class WarpGuiManager implements Listener {
             }
             case 53 -> {
                 playClick(player);
-                openBrowser(player, WarpGuiHolder.Screen.MY_WARPS, null, WarpSort.ALPHABETICAL, null, 0);
+                if (holder.getScreen() == WarpGuiHolder.Screen.MY_WARPS) {
+                    openBrowser(player, WarpGuiHolder.Screen.ALL, null, WarpSort.MONTHLY_VISITS, null, 0);
+                } else {
+                    openBrowser(player, WarpGuiHolder.Screen.MY_WARPS, null, WarpSort.ALPHABETICAL, null, 0);
+                }
             }
         }
     }
@@ -720,7 +737,7 @@ public class WarpGuiManager implements Listener {
         List<PlayerWarp> eligible = new ArrayList<>();
         for (PlayerWarp w : warps.getAllWarps()) {
             if (w.isLocked() || w.hasPassword() || w.isWhitelistEnabled()) continue;
-            if (w.isBanned(player.getUniqueId()) && !player.hasPermission("pw.admin.bypass")) continue;
+            if (w.isBanned(player.getUniqueId()) && !warps.hasAdminBypass(player)) continue;
             eligible.add(w);
         }
         if (eligible.isEmpty()) {
@@ -742,8 +759,10 @@ public class WarpGuiManager implements Listener {
         }
     }
 
-    private static void playClick(Player player) {
-        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.35f, 1.2f);
+    private void playClick(Player player) {
+        if (plugin.getHooks().shouldPlayMenuSound(player)) {
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.35f, 1.2f);
+        }
     }
 
     private static String truncate(String s, int max) {

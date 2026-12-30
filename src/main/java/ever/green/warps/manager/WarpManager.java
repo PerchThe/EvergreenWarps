@@ -24,6 +24,8 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.SkullMeta;
 import org.bukkit.permissions.PermissionAttachmentInfo;
+import org.bukkit.util.BoundingBox;
+import org.bukkit.util.VoxelShape;
 
 import java.sql.SQLException;
 import java.util.AbstractMap;
@@ -31,13 +33,18 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.regex.Pattern;
 
@@ -58,9 +65,23 @@ public class WarpManager implements EvergreenWarpsAPI {
     // Matches all existing Evergreen warp names (including !, ', -, ., _)
     private static final Pattern VALID_NAME = Pattern.compile("^[A-Za-z0-9_!@#$.'\\-+]{1,32}$");
 
+    // Prevent newly created/renamed warps from colliding with command verbs (existing migrated warps still work)
+    private static final Set<String> RESERVED_NAMES = Set.of(
+            "open", "menu", "hub", "tp", "visit", "go", "list", "all",
+            "my", "mine", "mywarps", "fav", "favs", "favourite", "favourites", "favorite", "favorites",
+            "history", "visited", "visitedwarps", "recent", "search", "find", "rtp", "random", "near", "info",
+            "set", "create", "remove", "delete", "del", "manage", "edit", "settings",
+            "desc", "description", "category", "cat", "icon", "reposition", "relocate", "move", "reset",
+            "rename", "lock", "unlock", "password", "pw", "cost", "fee", "rate",
+            "ban", "unban", "whitelist", "setowner", "transfer", "sponsor",
+            "shops", "community", "minigames", "others", "other",
+            "admin", "reload", "removeall", "transferall", "dbexec", "help", "?"
+    );
+
     private final EvergreenWarpsPlugin plugin;
     private final WarpDatabase database;
     private final PluginHooks hooks;
+    private final ExecutorService dbExecutor;
 
     private final Map<Integer, PlayerWarp> byId = new ConcurrentHashMap<>();
     private final Map<String, PlayerWarp> byNameLower = new ConcurrentHashMap<>();
@@ -78,20 +99,55 @@ public class WarpManager implements EvergreenWarpsAPI {
         this.plugin = plugin;
         this.database = database;
         this.hooks = hooks;
+        this.dbExecutor = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "EvergreenWarps-DB");
+            t.setDaemon(true);
+            return t;
+        });
+    }
+
+    public void shutdown() {
+        dbExecutor.shutdown();
+        try {
+            if (!dbExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
+                dbExecutor.shutdownNow();
+            }
+        } catch (InterruptedException e) {
+            dbExecutor.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    public void handlePlayerQuit(UUID uuid) {
+        if (uuid == null) return;
+        teleportCooldowns.remove(uuid);
+        recentHistoryCache.remove(uuid);
+        String prefix = uuid + ":";
+        visitCooldowns.keySet().removeIf(k -> k.startsWith(prefix));
+        unsafeConfirms.keySet().removeIf(k -> k.startsWith(prefix));
     }
 
     public void reloadFromDatabase() throws SQLException {
-        byId.clear();
-        byNameLower.clear();
+        List<PlayerWarp> all = database.loadAllWarps();
+        Map<UUID, Long> loadedCooldowns = database.loadSponsorCooldowns();
+
+        Map<Integer, PlayerWarp> nextById = new HashMap<>(all.size() * 2);
+        Map<String, PlayerWarp> nextByName = new HashMap<>(all.size() * 2);
+        for (PlayerWarp w : all) {
+            nextById.put(w.getId(), w);
+            nextByName.put(w.getName().toLowerCase(Locale.ROOT), w);
+        }
+
+        // Atomic-style swap: remove stale entries, put fresh entries (no empty-map window!)
+        byId.keySet().retainAll(nextById.keySet());
+        byId.putAll(nextById);
+        byNameLower.keySet().retainAll(nextByName.keySet());
+        byNameLower.putAll(nextByName);
+
         sponsorCooldowns.clear();
+        sponsorCooldowns.putAll(loadedCooldowns);
         recentHistoryCache.clear();
 
-        List<PlayerWarp> all = database.loadAllWarps();
-        for (PlayerWarp w : all) {
-            byId.put(w.getId(), w);
-            byNameLower.put(w.getName().toLowerCase(Locale.ROOT), w);
-        }
-        sponsorCooldowns.putAll(database.loadSponsorCooldowns());
         expireFinishedSponsors();
         loadDailySpotlightMeta();
         refreshDailySpotlight(false);
@@ -186,7 +242,7 @@ public class WarpManager implements EvergreenWarpsAPI {
         for (PlayerWarp w : byId.values()) {
             if (!w.getWorld().equalsIgnoreCase(worldName)) continue;
             if (w.isLocked() || w.hasPassword() || w.isWhitelistEnabled()) continue;
-            if (viewer != null && w.isBanned(viewer.getUniqueId()) && !viewer.hasPermission("pw.admin.bypass")) continue;
+            if (viewer != null && w.isBanned(viewer.getUniqueId()) && !hasAdminBypass(viewer)) continue;
 
             double dx = w.getX() - loc.getX();
             double dy = w.getY() - loc.getY();
@@ -352,6 +408,10 @@ public class WarpManager implements EvergreenWarpsAPI {
         return best;
     }
 
+    public boolean hasAdminBypass(Player player) {
+        return player != null && (player.hasPermission("pw.admin.bypass") || player.hasPermission("pw.admin.*"));
+    }
+
     public boolean canManage(Player player, PlayerWarp warp) {
         return warp.isOwner(player.getUniqueId())
                 || player.hasPermission("pw.admin")
@@ -365,19 +425,31 @@ public class WarpManager implements EvergreenWarpsAPI {
                 || player.hasPermission("pw.admin.*");
     }
 
-    public Optional<UUID> resolveOwnerUuidByName(String ownerName) {
-        if (ownerName == null || ownerName.isBlank()) return Optional.empty();
-        String clean = ownerName.trim();
+    /**
+     * Non-blocking lookup of a known player (online, Paper usercache, warp owners, or player_meta).
+     * Never performs a blocking Mojang HTTP call on the main thread.
+     */
+    public Optional<OfflinePlayer> resolveCachedPlayer(String name) {
+        if (name == null || name.isBlank()) return Optional.empty();
+        String clean = name.trim();
         Player online = Bukkit.getPlayerExact(clean);
-        if (online != null) return Optional.of(online.getUniqueId());
+        if (online != null) return Optional.of(online);
+        OfflinePlayer cached = Bukkit.getOfflinePlayerIfCached(clean);
+        if (cached != null) return Optional.of(cached);
         for (PlayerWarp w : byId.values()) {
             if (w.getOwnerName().equalsIgnoreCase(clean)) {
-                return Optional.of(w.getOwnerUuid());
+                return Optional.of(Bukkit.getOfflinePlayer(w.getOwnerUuid()));
             }
         }
-        OfflinePlayer op = Bukkit.getOfflinePlayer(clean);
-        if (op.hasPlayedBefore()) return Optional.of(op.getUniqueId());
+        try {
+            UUID metaUuid = database.findUuidByPlayerName(clean);
+            if (metaUuid != null) return Optional.of(Bukkit.getOfflinePlayer(metaUuid));
+        } catch (SQLException ignored) {}
         return Optional.empty();
+    }
+
+    public Optional<UUID> resolveOwnerUuidByName(String ownerName) {
+        return resolveCachedPlayer(ownerName).map(OfflinePlayer::getUniqueId);
     }
 
     public String resolveOwnerDisplayName(UUID uuid, String fallback) {
@@ -388,6 +460,10 @@ public class WarpManager implements EvergreenWarpsAPI {
         }
         OfflinePlayer op = Bukkit.getOfflinePlayer(uuid);
         if (op.getName() != null) return op.getName();
+        try {
+            String fromMeta = database.findPlayerNameByUuid(uuid);
+            if (fromMeta != null && !fromMeta.isBlank()) return fromMeta;
+        } catch (SQLException ignored) {}
         return fallback != null ? fallback : uuid.toString().substring(0, 8);
     }
 
@@ -406,7 +482,7 @@ public class WarpManager implements EvergreenWarpsAPI {
     }
 
     public String checkAccess(Player player, PlayerWarp warp) {
-        if (warp.isOwner(player.getUniqueId()) || player.hasPermission("pw.admin.bypass")) {
+        if (warp.isOwner(player.getUniqueId()) || hasAdminBypass(player)) {
             return null;
         }
         if (warp.isBanned(player.getUniqueId())) {
@@ -436,13 +512,16 @@ public class WarpManager implements EvergreenWarpsAPI {
         if (name.length() > maxLen || !VALID_NAME.matcher(name).matches()) {
             return ActionResult.error("Warp names must be 1–" + maxLen + " characters (letters, numbers, _, -, ', !, .).");
         }
+        if (RESERVED_NAMES.contains(name.toLowerCase(Locale.ROOT))) {
+            return ActionResult.error("&#7db597" + name + " &fis a reserved command name. Please pick another warp name.");
+        }
         if (byNameLower.containsKey(name.toLowerCase(Locale.ROOT))) {
             return ActionResult.error("A warp named &#7db597" + name + " &falready exists.");
         }
 
         Location loc = player.getLocation();
         List<String> disabledWorlds = plugin.getConfig().getStringList("general.disabled-create-worlds");
-        if (!player.hasPermission("pw.admin.bypass")) {
+        if (!hasAdminBypass(player)) {
             for (String dw : disabledWorlds) {
                 if (dw.equalsIgnoreCase(loc.getWorld().getName())) {
                     return ActionResult.error("You cannot create warps in this world.");
@@ -461,7 +540,7 @@ public class WarpManager implements EvergreenWarpsAPI {
         }
 
         double createCost = plugin.getConfig().getDouble("general.create-cost", 0.0);
-        if (createCost > 0 && !player.hasPermission("pw.admin.bypass")) {
+        if (createCost > 0 && !hasAdminBypass(player)) {
             if (!hooks.hasBalance(player, createCost)) {
                 return ActionResult.error("You need &#7db597" + hooks.formatMoney(createCost) + " &fto create a warp.");
             }
@@ -481,7 +560,7 @@ public class WarpManager implements EvergreenWarpsAPI {
             return ActionResult.error("Warp creation was cancelled.");
         }
 
-        if (createCost > 0 && !player.hasPermission("pw.admin.bypass")) {
+        if (createCost > 0 && !hasAdminBypass(player)) {
             if (!hooks.withdraw(player, createCost)) {
                 return ActionResult.error("Could not process warp creation fee.");
             }
@@ -540,7 +619,7 @@ public class WarpManager implements EvergreenWarpsAPI {
     public ActionResult relocateWarp(Player player, PlayerWarp warp) {
         if (!canManage(player, warp)) return ActionResult.error("You don't own that warp.");
         Location loc = player.getLocation();
-        if (!player.hasPermission("pw.admin.bypass")) {
+        if (!hasAdminBypass(player)) {
             for (String dw : plugin.getConfig().getStringList("general.disabled-create-worlds")) {
                 if (dw.equalsIgnoreCase(loc.getWorld().getName())) {
                     return ActionResult.error("You cannot relocate a warp into this world.");
@@ -566,6 +645,9 @@ public class WarpManager implements EvergreenWarpsAPI {
         }
         String oldLower = warp.getName().toLowerCase(Locale.ROOT);
         String newLower = clean.toLowerCase(Locale.ROOT);
+        if (!oldLower.equals(newLower) && RESERVED_NAMES.contains(newLower)) {
+            return ActionResult.error("&#7db597" + clean + " &fis a reserved command name. Please pick another warp name.");
+        }
         if (!oldLower.equals(newLower) && byNameLower.containsKey(newLower)) {
             return ActionResult.error("A warp named &#7db597" + clean + " &falready exists.");
         }
@@ -583,7 +665,7 @@ public class WarpManager implements EvergreenWarpsAPI {
             return ActionResult.error("Player not found.");
         }
         if (warp.isSponsorActive() && plugin.getConfig().getBoolean("sponsors.prevent-transfer-while-sponsored", true)
-                && !player.hasPermission("pw.admin.sponsor")) {
+                && !isSponsorAdmin(player)) {
             return ActionResult.error("You cannot transfer a warp while it has an active sponsor slot.");
         }
         warp.setOwnerUuid(target.getUniqueId());
@@ -592,12 +674,40 @@ public class WarpManager implements EvergreenWarpsAPI {
         return ActionResult.success("Transferred &#48ab76" + warp.getName() + " &fto &#7db597" + warp.getOwnerName() + "&f.", warp);
     }
 
-    public void setDescription(PlayerWarp warp, String desc) {
-        int maxLen = plugin.getConfig().getInt("general.max-description-length", 50);
-        if (desc != null && desc.length() > maxLen) {
-            desc = desc.substring(0, maxLen);
+    public ActionResult updateDescription(PlayerWarp warp, String desc) {
+        if (desc == null || desc.isBlank()) {
+            warp.setDescription(null);
+            saveWarpAsync(warp);
+            return ActionResult.success("Cleared description for &#48ab76" + warp.getName() + "&f.", warp);
         }
-        warp.setDescription((desc == null || desc.isBlank()) ? null : desc.trim());
+        String trimmed = desc.trim();
+        int maxVisible = plugin.getConfig().getInt("general.max-description-length", 50);
+        int visibleLen = TextUtil.stripColors(trimmed).length();
+        if (visibleLen > maxVisible) {
+            return ActionResult.error("Description is too long (" + visibleLen + "/" + maxVisible + " visible characters).");
+        }
+        if (trimmed.length() > 240) {
+            trimmed = trimmed.substring(0, 240);
+        }
+        warp.setDescription(trimmed);
+        saveWarpAsync(warp);
+        return ActionResult.success("Updated description for &#48ab76" + warp.getName() + "&f!", warp);
+    }
+
+    public void setDescription(PlayerWarp warp, String desc) {
+        if (desc == null || desc.isBlank()) {
+            warp.setDescription(null);
+            saveWarpAsync(warp);
+            return;
+        }
+        String trimmed = desc.trim();
+        int maxVisible = plugin.getConfig().getInt("general.max-description-length", 50);
+        if (TextUtil.stripColors(trimmed).length() > maxVisible) {
+            // Trim safely if called directly without validation
+            if (trimmed.length() > maxVisible) trimmed = trimmed.substring(0, maxVisible);
+        }
+        if (trimmed.length() > 240) trimmed = trimmed.substring(0, 240);
+        warp.setDescription(trimmed);
         saveWarpAsync(warp);
     }
 
@@ -750,12 +860,12 @@ public class WarpManager implements EvergreenWarpsAPI {
         }
         if (plugin.getConfig().getBoolean("general.block-altaccount-rating", true)
                 && player.hasPermission("altaccount")
-                && !player.hasPermission("pw.admin.bypass")) {
+                && !hasAdminBypass(player)) {
             return ActionResult.error("Alt accounts are not allowed to rate warps.");
         }
         if (plugin.getConfig().getBoolean("general.block-banned-from-rating", true)
                 && warp.isBanned(player.getUniqueId())
-                && !player.hasPermission("pw.admin.bypass")) {
+                && !hasAdminBypass(player)) {
             return ActionResult.error("You cannot rate a warp you are banned from.");
         }
         int clamped = Math.max(1, Math.min(5, stars));
@@ -943,7 +1053,20 @@ public class WarpManager implements EvergreenWarpsAPI {
             if (now - last < tpCdSec * 1000L) {
                 return false;
             }
-            teleportCooldowns.put(player.getUniqueId(), now);
+        }
+
+        // Load destination chunk asynchronously (0ms main-thread stall) before checking safety & teleporting
+        rawTarget.getWorld().getChunkAtAsync(rawTarget).thenAccept(chunk ->
+                Bukkit.getScheduler().runTask(plugin, () -> completeTeleport(player, warp, rawTarget, bypass, tpCdSec))
+        );
+        return true;
+    }
+
+    private void completeTeleport(Player player, PlayerWarp warp, Location rawTarget, boolean bypass, long tpCdSec) {
+        if (!player.isOnline()) return;
+        if (!byId.containsKey(warp.getId())) {
+            player.sendMessage(TextUtil.color(TextUtil.PREFIX + "Warp &#7db597" + warp.getName() + " &fno longer exists."));
+            return;
         }
 
         Location target = rawTarget;
@@ -959,7 +1082,7 @@ public class WarpManager implements EvergreenWarpsAPI {
                     player.sendMessage(TextUtil.color(TextUtil.PREFIX + "&c" + warp.getName()
                             + " appears unsafe! &fClick or run &#7db597/w " + warp.getName()
                             + " &fagain within " + confirmSec + "s to teleport anyway."));
-                    return false;
+                    return;
                 }
                 unsafeConfirms.remove(confirmKey);
             } else {
@@ -971,20 +1094,25 @@ public class WarpManager implements EvergreenWarpsAPI {
         if (cost > 0 && !bypass) {
             if (!hooks.hasBalance(player, cost)) {
                 player.sendMessage(TextUtil.color(TextUtil.PREFIX + "You need &#7db597" + hooks.formatMoney(cost) + " &fto visit &#48ab76" + warp.getName() + "&f."));
-                return false;
+                return;
             }
         }
 
         EvergreenWarpTeleportEvent event = new EvergreenWarpTeleportEvent(player, warp);
         Bukkit.getPluginManager().callEvent(event);
-        if (event.isCancelled()) return false;
+        if (event.isCancelled()) return;
 
         if (cost > 0 && !bypass) {
             if (!hooks.withdraw(player, cost)) {
                 player.sendMessage(TextUtil.color(TextUtil.PREFIX + "Could not process warp entry fee."));
-                return false;
+                return;
             }
             hooks.deposit(Bukkit.getOfflinePlayer(warp.getOwnerUuid()), cost);
+        }
+
+        // Stamp cooldown ONLY once all checks, confirmation, cost, and event succeed
+        if (tpCdSec > 0 && !bypass) {
+            teleportCooldowns.put(player.getUniqueId(), System.currentTimeMillis());
         }
 
         hooks.saveBackLocation(player);
@@ -1024,8 +1152,6 @@ public class WarpManager implements EvergreenWarpsAPI {
                 recordHistory(player.getUniqueId(), warp.getId());
             });
         });
-
-        return true;
     }
 
     private Location ensureSafeLocation(Location loc) {
@@ -1037,28 +1163,74 @@ public class WarpManager implements EvergreenWarpsAPI {
         if (isHazard(feet.getType()) || isHazard(head.getType()) || isHazard(below.getType())) {
             return null;
         }
-        if (below.getType().isAir()) {
-            // Check 1 block further down (stairs/slabs/carpets or standing slightly above floor)
+
+        // Check ground support: either feet itself has a floor collision below player's Y (e.g. bottom slab/stair/path),
+        // or the block directly below (or 1 block further down) is solid/collidable & non-hazardous.
+        boolean supported = hasFloorSupport(feet, loc.getY()) || hasAnyCollision(below);
+        if (!supported) {
             Block below2 = below.getRelative(0, -1, 0);
-            if (below2.getType().isAir() || isHazard(below2.getType())) {
+            if (!hasAnyCollision(below2) || isHazard(below2.getType())) {
                 return null;
             }
         }
-        if (feet.getType().isSolid() || head.getType().isSolid()) {
-            Block upFeet = feet.getRelative(0, 1, 0);
-            Block upHead = feet.getRelative(0, 2, 0);
-            if (!upFeet.getType().isSolid() && !upHead.getType().isSolid()
-                    && !isHazard(upFeet.getType()) && !isHazard(upHead.getType())) {
-                return loc.clone().add(0, 1.0, 0);
+
+        // Exact collision overlap check so standing on slabs, stairs, trapdoors, carpets, paths, or soul sand works cleanly
+        if (wouldSuffocate(loc)) {
+            Location raised = loc.clone().add(0, 1.0, 0);
+            Block upFeet = raised.getBlock();
+            Block upHead = upFeet.getRelative(0, 1, 0);
+            if (!isHazard(upFeet.getType()) && !isHazard(upHead.getType()) && !wouldSuffocate(raised)) {
+                return raised;
             }
             return null;
         }
         return loc;
     }
 
+    private static boolean hasFloorSupport(Block feetBlock, double playerY) {
+        VoxelShape shape = feetBlock.getCollisionShape();
+        if (shape.getBoundingBoxes().isEmpty()) return false;
+        double localY = playerY - feetBlock.getY();
+        for (BoundingBox box : shape.getBoundingBoxes()) {
+            if (box.getMaxY() <= localY + 0.06 && box.getMaxY() > 0.0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasAnyCollision(Block block) {
+        if (block.getType().isAir()) return false;
+        return !block.getCollisionShape().getBoundingBoxes().isEmpty();
+    }
+
+    private static boolean wouldSuffocate(Location loc) {
+        // Player hitbox is 0.6 wide x 1.8 tall; shrink slightly to avoid edge-touch false positives
+        BoundingBox playerBox = new BoundingBox(
+                loc.getX() - 0.25, loc.getY() + 0.05, loc.getZ() - 0.25,
+                loc.getX() + 0.25, loc.getY() + 1.75, loc.getZ() + 0.25
+        );
+        int minY = (int) Math.floor(playerBox.getMinY());
+        int maxY = (int) Math.floor(playerBox.getMaxY());
+        int bx = loc.getBlockX();
+        int bz = loc.getBlockZ();
+        for (int y = minY; y <= maxY; y++) {
+            Block b = loc.getWorld().getBlockAt(bx, y, bz);
+            if (b.isPassable()) continue;
+            VoxelShape shape = b.getCollisionShape();
+            if (shape.overlaps(playerBox.clone().shift(-bx, -y, -bz))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static boolean isHazard(Material m) {
         return m == Material.LAVA || m == Material.FIRE || m == Material.SOUL_FIRE
-                || m == Material.MAGMA_BLOCK || m == Material.CACTUS || m == Material.WITHER_ROSE;
+                || m == Material.MAGMA_BLOCK || m == Material.CACTUS || m == Material.WITHER_ROSE
+                || m == Material.POWDER_SNOW || m == Material.SWEET_BERRY_BUSH
+                || m == Material.CAMPFIRE || m == Material.SOUL_CAMPFIRE
+                || m == Material.POINTED_DRIPSTONE;
     }
 
     // ---- History, Querying, and Icon Resolution ----
@@ -1140,22 +1312,34 @@ public class WarpManager implements EvergreenWarpsAPI {
     }
 
     public ItemStack resolveBaseIcon(PlayerWarp warp) {
+        ItemStack cached = warp.getCachedBaseIcon();
+        if (cached != null) return cached.clone();
+
+        ItemStack resolved = null;
         if (warp.getIconBytes() != null && warp.getIconBytes().length > 0) {
             try {
                 ItemStack stack = ItemStack.deserializeBytes(warp.getIconBytes());
-                if (stack != null && !stack.getType().isAir()) return stack;
+                if (stack != null && !stack.getType().isAir()) resolved = stack;
             } catch (Throwable ignored) {}
         }
-        if (warp.getLegacyIconBase64() != null || warp.getIconMaterial() != null) {
+        if (resolved == null && (warp.getLegacyIconBase64() != null || warp.getIconMaterial() != null)) {
             ItemStack legacy = TextUtil.deserializeLegacyIcon(warp.getLegacyIconBase64(), warp.getIconMaterial());
-            if (legacy != null && !legacy.getType().isAir()) return legacy;
+            if (legacy != null && !legacy.getType().isAir()) resolved = legacy;
         }
-        ItemStack head = new ItemStack(Material.PLAYER_HEAD);
-        if (head.getItemMeta() instanceof SkullMeta skull) {
-            skull.setOwningPlayer(Bukkit.getOfflinePlayer(warp.getOwnerUuid()));
-            head.setItemMeta(skull);
+        if (resolved == null) {
+            ItemStack head = new ItemStack(Material.PLAYER_HEAD);
+            if (head.getItemMeta() instanceof SkullMeta skull) {
+                try {
+                    skull.setPlayerProfile(Bukkit.createProfile(warp.getOwnerUuid(), warp.getOwnerName()));
+                } catch (Throwable t) {
+                    skull.setOwningPlayer(Bukkit.getOfflinePlayer(warp.getOwnerUuid()));
+                }
+                head.setItemMeta(skull);
+            }
+            resolved = head;
         }
-        return head;
+        warp.setCachedBaseIcon(resolved);
+        return resolved.clone();
     }
 
     public void updateOwnerNameIfOnline(Player player) {
@@ -1165,6 +1349,10 @@ public class WarpManager implements EvergreenWarpsAPI {
                 saveWarpAsync(w);
             }
         }
+        long cd = sponsorCooldowns.getOrDefault(player.getUniqueId(), 0L);
+        runAsync(() -> {
+            try { database.savePlayerMeta(player.getUniqueId(), player.getName(), cd); } catch (SQLException ignored) {}
+        });
     }
 
     public void saveWarpAsync(PlayerWarp warp) {
@@ -1178,12 +1366,13 @@ public class WarpManager implements EvergreenWarpsAPI {
     }
 
     public void scheduleMapRefresh() {
+        if (!plugin.isEnabled()) return;
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> hooks.refreshMapMarkers(new ArrayList<>(byId.values())));
     }
 
     private void runAsync(Runnable r) {
-        if (plugin.isEnabled()) {
-            Bukkit.getScheduler().runTaskAsynchronously(plugin, r);
+        if (!dbExecutor.isShutdown()) {
+            dbExecutor.execute(r);
         } else {
             r.run();
         }

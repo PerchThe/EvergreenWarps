@@ -17,8 +17,10 @@ import me.ryanhamshire.GriefPrevention.GriefPrevention;
 import net.milkbowl.vault.economy.Economy;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.NamespacedKey;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import xyz.jpenilla.squaremap.api.Key;
@@ -30,7 +32,6 @@ import xyz.jpenilla.squaremap.api.WorldIdentifier;
 import xyz.jpenilla.squaremap.api.marker.Marker;
 import xyz.jpenilla.squaremap.api.marker.MarkerOptions;
 
-import java.lang.reflect.Method;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Locale;
@@ -42,17 +43,16 @@ import java.util.Map;
  */
 public class PluginHooks {
 
+    private static final NamespacedKey PDC_SOUND_TELEPORT = new NamespacedKey("evergreen", "sound_teleport");
+    private static final NamespacedKey PDC_SOUND_MENU = new NamespacedKey("evergreen", "sound_menu");
+    private static final NamespacedKey PDC_PARTICLE_TELEPORT = new NamespacedKey("evergreen", "particle_teleport");
+
     private final EvergreenWarpsPlugin plugin;
     private Economy economy;
     private boolean griefPreventionPresent;
     private boolean worldGuardPresent;
     private boolean essentialsPresent;
     private boolean squaremapPresent;
-
-    // Reflection cache for PerchExtras PlayerEffectsModule sound/particle prefs
-    private Object perchEffectsModule;
-    private Method soundPrefMethod;
-    private Method particlePrefMethod;
 
     // SquareMap layer providers per world name
     private final Map<String, SimpleLayerProvider> mapLayers = new HashMap<>();
@@ -68,7 +68,6 @@ public class PluginHooks {
         worldGuardPresent = Bukkit.getPluginManager().isPluginEnabled("WorldGuard");
         essentialsPresent = Bukkit.getPluginManager().isPluginEnabled("Essentials");
         squaremapPresent = Bukkit.getPluginManager().isPluginEnabled("squaremap");
-        setupPerchExtras();
         if (squaremapPresent && plugin.getConfig().getBoolean("map-markers.squaremap-enabled", true)) {
             setupSquaremapLayers();
         }
@@ -80,25 +79,6 @@ public class PluginHooks {
         if (rsp != null) {
             economy = rsp.getProvider();
         }
-    }
-
-    private void setupPerchExtras() {
-        Plugin px = Bukkit.getPluginManager().getPlugin("PerchExtras");
-        if (px == null || !px.isEnabled()) return;
-        try {
-            Method getter = px.getClass().getMethod("getPlayerEffectsModule");
-            Object module = getter.invoke(px);
-            if (module != null) {
-                perchEffectsModule = module;
-                for (Method m : module.getClass().getMethods()) {
-                    if (m.getName().equals("isSoundEnabled") && m.getParameterCount() == 2) {
-                        soundPrefMethod = m;
-                    } else if (m.getName().equals("isParticleEnabled") && m.getParameterCount() == 2) {
-                        particlePrefMethod = m;
-                    }
-                }
-            }
-        } catch (Throwable ignored) {}
     }
 
     // ---- Economy ----
@@ -140,7 +120,7 @@ public class PluginHooks {
      * @return null if allowed, or an error message if blocked.
      */
     public String checkLocationPermission(Player player, Location loc) {
-        if (player.hasPermission("pw.admin.bypass")) return null;
+        if (player.hasPermission("pw.admin.bypass") || player.hasPermission("pw.admin.*")) return null;
 
         if (griefPreventionPresent && plugin.getConfig().getBoolean("general.require-griefprevention-trust", true)) {
             try {
@@ -182,33 +162,27 @@ public class PluginHooks {
         } catch (Throwable ignored) {}
     }
 
-    // ---- PerchExtras sound & particle preferences ----
+    // ---- PerchExtras sound & particle preferences (direct PDC read, reload-proof) ----
 
     public boolean shouldPlayTeleportSound(Player player) {
         if (!plugin.getConfig().getBoolean("effects.teleport-chime", true)) return false;
-        return checkPerchPref(soundPrefMethod, player, "TELEPORT", true);
+        return readEvergreenBoolPref(player, PDC_SOUND_TELEPORT, true);
+    }
+
+    public boolean shouldPlayMenuSound(Player player) {
+        return readEvergreenBoolPref(player, PDC_SOUND_MENU, true);
     }
 
     public boolean shouldShowTeleportParticles(Player player) {
         if (!plugin.getConfig().getBoolean("effects.teleport-sparkles", true)) return false;
-        return checkPerchPref(particlePrefMethod, player, "TELEPORT", true);
+        return readEvergreenBoolPref(player, PDC_PARTICLE_TELEPORT, true);
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    private boolean checkPerchPref(Method method, Player player, String enumName, boolean fallback) {
-        if (perchEffectsModule == null || method == null) return fallback;
-        try {
-            Class<?> paramType = method.getParameterTypes()[1];
-            Object arg;
-            if (paramType.isEnum()) {
-                arg = Enum.valueOf((Class<Enum>) paramType, enumName);
-            } else {
-                arg = enumName;
-            }
-            Object result = method.invoke(perchEffectsModule, player, arg);
-            if (result instanceof Boolean b) return b;
-        } catch (Throwable ignored) {}
-        return fallback;
+    private static boolean readEvergreenBoolPref(Player player, NamespacedKey key, boolean def) {
+        if (player == null) return def;
+        Byte val = player.getPersistentDataContainer().get(key, PersistentDataType.BYTE);
+        if (val == null) return def;
+        return val == (byte) 1;
     }
 
     // ---- SquareMap markers ----

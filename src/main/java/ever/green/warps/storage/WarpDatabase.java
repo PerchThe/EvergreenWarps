@@ -258,6 +258,31 @@ public class WarpDatabase implements AutoCloseable {
         return out;
     }
 
+    public synchronized UUID findUuidByPlayerName(String name) throws SQLException {
+        if (name == null || name.isBlank()) return null;
+        try (PreparedStatement ps = connection.prepareStatement(
+                "SELECT player_uuid FROM player_meta WHERE LOWER(player_name) = LOWER(?) LIMIT 1")) {
+            ps.setString(1, name.trim());
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    try { return UUID.fromString(rs.getString(1)); } catch (Exception ignored) {}
+                }
+            }
+        }
+        return null;
+    }
+
+    public synchronized String findPlayerNameByUuid(UUID uuid) throws SQLException {
+        if (uuid == null) return null;
+        try (PreparedStatement ps = connection.prepareStatement(
+                "SELECT player_name FROM player_meta WHERE player_uuid = ? LIMIT 1")) {
+            ps.setString(1, uuid.toString());
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getString(1) : null;
+            }
+        }
+    }
+
     public synchronized int insertWarp(PlayerWarp warp) throws SQLException {
         String sql = """
             INSERT INTO warps (

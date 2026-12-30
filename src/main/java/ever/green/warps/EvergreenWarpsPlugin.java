@@ -109,6 +109,9 @@ public class EvergreenWarpsPlugin extends JavaPlugin {
         if (hooks != null) {
             hooks.cleanupSquaremap();
         }
+        if (warpManager != null) {
+            warpManager.shutdown();
+        }
         if (database != null) {
             database.close();
         }

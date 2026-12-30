@@ -59,6 +59,12 @@ public class WarpPapiExpansion extends PlaceholderExpansion {
         if (lower.equals("total")) {
             return String.valueOf(warps.getAllWarps().size());
         }
+        if (lower.equals("public")) {
+            return String.valueOf(warps.getPublicWarpCount());
+        }
+        if (lower.equals("sponsors")) {
+            return String.valueOf(warps.getActiveSponsors().size());
+        }
         if (lower.equals("count") && offlinePlayer != null) {
             return String.valueOf(warps.getWarpsByOwner(offlinePlayer.getUniqueId()).size());
         }
