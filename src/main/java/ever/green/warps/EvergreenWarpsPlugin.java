@@ -131,13 +131,39 @@ public class EvergreenWarpsPlugin extends JavaPlugin {
             Bukkit.getScheduler().runTaskTimerAsynchronously(this, () -> warpManager.scheduleMapRefresh(), 20L * 10, 20L * mapIntervalSec);
         }
 
-        // Refresh Brigadier command tree for online players (critical for PlugManX hot-swap!)
+        // Refresh Brigadier command tree & claim production warp aliases (critical for PlugManX hot-swap & EssentialsX priority!)
+        if (!sideBySideTestMode) {
+            claimProductionCommands(warpCmd, catCmd);
+        }
+        try {
+            java.lang.reflect.Method sync = Bukkit.getServer().getClass().getMethod("syncCommands");
+            sync.invoke(Bukkit.getServer());
+        } catch (Throwable ignored) {}
         for (Player online : Bukkit.getOnlinePlayers()) {
             try { online.updateCommands(); } catch (Throwable ignored) {}
         }
 
         getLogger().info("EvergreenWarps enabled with " + warpManager.getAllWarps().size()
                 + " warps (" + warpManager.getActiveSponsors().size() + " active sponsors).");
+    }
+
+    private void claimProductionCommands(PluginCommand warpCmd, PluginCommand catCmd) {
+        try {
+            java.util.Map<String, org.bukkit.command.Command> known = Bukkit.getCommandMap().getKnownCommands();
+            if (warpCmd != null) {
+                for (String alias : new String[]{"warp", "w", "pw", "pwarp", "playerwarps", "wapr",
+                        "evergreenwarps:warp", "evergreenwarps:w", "evergreenwarps:pw",
+                        "evergreenwarps:pwarp", "evergreenwarps:playerwarps", "evergreenwarps:wapr"}) {
+                    known.put(alias, warpCmd);
+                }
+            }
+            if (catCmd != null) {
+                known.put("categorizewarp", catCmd);
+                known.put("evergreenwarps:categorizewarp", catCmd);
+            }
+        } catch (Throwable t) {
+            getLogger().warning("Could not bind production warp aliases in CommandMap: " + t.getMessage());
+        }
     }
 
     @Override
