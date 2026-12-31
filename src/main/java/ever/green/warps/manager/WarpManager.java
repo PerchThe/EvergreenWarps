@@ -43,11 +43,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.regex.Pattern;
@@ -91,6 +93,7 @@ public class WarpManager implements EvergreenWarpsAPI {
     private final Map<String, PlayerWarp> byNameLower = new ConcurrentHashMap<>();
     private final Map<UUID, Long> sponsorCooldowns = new ConcurrentHashMap<>();
     private final Map<UUID, WarpSort> playerSorts = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> playerShuffleSeeds = new ConcurrentHashMap<>();
     private final Map<UUID, Long> teleportCooldowns = new ConcurrentHashMap<>();
     private final Map<String, Long> visitCooldowns = new ConcurrentHashMap<>();
     private final Map<String, Long> unsafeConfirms = new ConcurrentHashMap<>();
@@ -1152,11 +1155,27 @@ public class WarpManager implements EvergreenWarpsAPI {
         UUID uuid = player.getUniqueId();
         String name = player.getName();
         playerSorts.put(uuid, sort);
+        if (sort == WarpSort.RANDOM) {
+            reshufflePlayerSeed(uuid);
+        }
         runAsync(() -> {
             try {
                 database.savePlayerSort(uuid, name, sort.name());
             } catch (SQLException ignored) {}
         });
+    }
+
+    public long getPlayerShuffleSeed(UUID uuid) {
+        if (uuid == null) return ThreadLocalRandom.current().nextLong();
+        return playerShuffleSeeds.computeIfAbsent(uuid, k -> ThreadLocalRandom.current().nextLong());
+    }
+
+    public long reshufflePlayerSeed(UUID uuid) {
+        long next = ThreadLocalRandom.current().nextLong();
+        if (uuid != null) {
+            playerShuffleSeeds.put(uuid, next);
+        }
+        return next;
     }
 
     public ActionResult removeSponsorNoRefund(CommandSender actor, PlayerWarp warp) {
@@ -1696,7 +1715,8 @@ public class WarpManager implements EvergreenWarpsAPI {
         } else if (sortCmp != null) {
             out.sort(sortCmp);
         } else {
-            Collections.shuffle(out);
+            out.sort(Comparator.comparingInt(PlayerWarp::getId));
+            Collections.shuffle(out, new Random(getPlayerShuffleSeed(viewer != null ? viewer.getUniqueId() : null)));
         }
         return out;
     }

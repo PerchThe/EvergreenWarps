@@ -279,7 +279,7 @@ public class WarpGuiManager implements Listener {
         }
         WarpSort effectiveSort = sort != null ? sort : warps.getPlayerSort(viewer.getUniqueId());
         boolean showLocked = viewer.hasPermission("pw.admin") || viewer.hasPermission("pw.admin.*") || viewer.hasPermission("pw.admin.bypass");
-        List<PlayerWarp> allOwned = warps.queryWarps(null, null, ownerUuid, null, effectiveSort);
+        List<PlayerWarp> allOwned = warps.queryWarps(null, null, ownerUuid, null, effectiveSort, viewer, WarpGuiHolder.WarpFilter.ALL);
         List<PlayerWarp> list = showLocked ? allOwned : allOwned.stream().filter(w -> !w.isLocked()).toList();
 
         int totalPages = Math.max(1, (int) Math.ceil((double) list.size() / BROWSER_PAGE_SIZE));
@@ -321,14 +321,7 @@ public class WarpGuiManager implements Listener {
             inv.setItem(51, TextUtil.makeIcon(Material.PAPER, "&8» &#7db597Page &f" + (safePage + 1) + "&8/&f" + totalPages, false,
                     List.of("&fJump directly to any page.", "&f", "&#7db597Click here &fto jump to a page!")));
         }
-        inv.setItem(52, TextUtil.makeIcon(Material.HOPPER, "&8» &#48ab76Sort: &#7db597" + effectiveSort.getLabel(), false,
-                List.of(
-                        "&fCurrent: &#48ab76" + effectiveSort.getLabel(),
-                        "&fNext: &#7db597" + effectiveSort.next().getLabel(),
-                        "&f",
-                        "&#7db597Left Click &fto cycle sort",
-                        "&#7db597Right Click &fto pick sort"
-                )));
+        inv.setItem(52, buildSortButton(effectiveSort));
         inv.setItem(53, TextUtil.makeIcon(Material.ENDER_PEARL, "&8» &#48ab76My Warps", false,
                 List.of("&fView and manage your own warps.")));
 
@@ -469,14 +462,7 @@ public class WarpGuiManager implements Listener {
         }
 
         if (screen != WarpGuiHolder.Screen.HISTORY) {
-            inv.setItem(52, TextUtil.makeIcon(Material.HOPPER, "&8» &#48ab76Sort: &#7db597" + effectiveSort.getLabel(), false,
-                    List.of(
-                            "&fCurrent: &#48ab76" + effectiveSort.getLabel(),
-                            "&fNext: &#7db597" + effectiveSort.next().getLabel(),
-                            "&f",
-                            "&#7db597Left Click &fto cycle sort",
-                            "&#7db597Right Click &fto pick sort"
-                    )));
+            inv.setItem(52, buildSortButton(effectiveSort));
         }
 
         if (screen == WarpGuiHolder.Screen.MY_WARPS) {
@@ -806,7 +792,13 @@ public class WarpGuiManager implements Listener {
             case 52 -> {
                 if (holder.getScreen() != WarpGuiHolder.Screen.HISTORY) {
                     playClick(player);
-                    if (click.isRightClick()) {
+                    if (click == ClickType.SHIFT_RIGHT) {
+                        warps.reshufflePlayerSeed(player.getUniqueId());
+                        if (holder.getSort() != WarpSort.RANDOM) {
+                            warps.setPlayerSort(player, WarpSort.RANDOM);
+                        }
+                        reopenWithSort(player, holder, WarpSort.RANDOM);
+                    } else if (click.isRightClick()) {
                         player.closeInventory();
                         plugin.getDialogManager().openSortPickerDialog(player, holder);
                     } else {
@@ -877,6 +869,19 @@ public class WarpGuiManager implements Listener {
             openBrowser(player, holder.getScreen(), holder.getCategory(), sort,
                     holder.getFilter(), holder.getSearchQuery(), 0);
         }
+    }
+
+    private static ItemStack buildSortButton(WarpSort effectiveSort) {
+        List<String> lore = new ArrayList<>();
+        lore.add("&fCurrent: &#48ab76" + effectiveSort.getLabel());
+        lore.add("&fNext: &#7db597" + effectiveSort.next().getLabel());
+        lore.add("&f");
+        lore.add("&#7db597Left Click &fto cycle sort");
+        lore.add("&#7db597Right Click &fto pick sort");
+        if (effectiveSort == WarpSort.RANDOM) {
+            lore.add("&#7db597Shift Right &fto reshuffle");
+        }
+        return TextUtil.makeIcon(Material.HOPPER, "&8» &#48ab76Sort: &#7db597" + effectiveSort.getLabel(), false, lore);
     }
 
     private void playClick(Player player) {

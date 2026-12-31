@@ -1661,7 +1661,11 @@ public class WarpDialogManager {
             String label = active ? "&#48ab76✔ &f" + sort.getLabel() : "&#7db597" + sort.getLabel();
             buttons.add(ActionButton.builder(TextUtil.color(label))
                     .tooltip(TextUtil.color("&#48ab76" + sort.getLabel()
-                            + (active ? "\n&aCurrently active" : "\n\n&#7db597Click here &fto sort by " + sort.getLabel() + ".")))
+                            + (active
+                                    ? (sort == WarpSort.RANDOM
+                                            ? "\n&aCurrently active\n\n&#7db597Click here &fto reshuffle!"
+                                            : "\n&aCurrently active")
+                                    : "\n\n&#7db597Click here &fto sort by " + sort.getLabel() + ".")))
                     .width(154)
                     .action(safeClick((res, aud) -> {
                         if (aud instanceof Player p) {
