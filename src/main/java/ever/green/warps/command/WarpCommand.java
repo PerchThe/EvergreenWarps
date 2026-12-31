@@ -144,7 +144,7 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
         switch (lower) {
             case "shops", "community", "minigames", "others", "other" -> {
                 WarpCategory cat = WarpCategory.fromString(lower);
-                plugin.getGuiManager().openBrowser(player, WarpGuiHolder.Screen.CATEGORY, cat, WarpSort.MONTHLY_VISITS, null, 0);
+                plugin.getGuiManager().openBrowser(player, WarpGuiHolder.Screen.CATEGORY, cat, warps.getPlayerSort(player.getUniqueId()), null, 0);
                 return true;
             }
             case "info" -> {
@@ -177,18 +177,18 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
                 if (args.length >= 2) {
                     String catArg = args[1].toLowerCase(Locale.ROOT);
                     if (catArg.equals("all")) {
-                        plugin.getGuiManager().openBrowser(player, WarpGuiHolder.Screen.ALL, null, WarpSort.MONTHLY_VISITS, null, 0);
+                        plugin.getGuiManager().openBrowser(player, WarpGuiHolder.Screen.ALL, null, warps.getPlayerSort(player.getUniqueId()), null, 0);
                     } else {
                         WarpCategory cat = WarpCategory.fromString(catArg);
-                        plugin.getGuiManager().openBrowser(player, WarpGuiHolder.Screen.CATEGORY, cat, WarpSort.MONTHLY_VISITS, null, 0);
+                        plugin.getGuiManager().openBrowser(player, WarpGuiHolder.Screen.CATEGORY, cat, warps.getPlayerSort(player.getUniqueId()), null, 0);
                     }
                 } else {
-                    plugin.getGuiManager().openBrowser(player, WarpGuiHolder.Screen.ALL, null, WarpSort.MONTHLY_VISITS, null, 0);
+                    plugin.getGuiManager().openBrowser(player, WarpGuiHolder.Screen.ALL, null, warps.getPlayerSort(player.getUniqueId()), null, 0);
                 }
                 return true;
             }
             case "my", "mine", "mywarps" -> {
-                plugin.getGuiManager().openBrowser(player, WarpGuiHolder.Screen.MY_WARPS, null, WarpSort.ALPHABETICAL, null, 0);
+                plugin.getGuiManager().openBrowser(player, WarpGuiHolder.Screen.MY_WARPS, null, warps.getPlayerSort(player.getUniqueId()), null, 0);
                 return true;
             }
             case "fav", "favs", "favourite", "favourites", "favorite", "favorites" -> {
@@ -203,18 +203,18 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
                             ? "Added &#48ab76" + target.get().getName() + " &fto your favourites!"
                             : "Removed &#48ab76" + target.get().getName() + " &ffrom your favourites.")));
                 } else {
-                    plugin.getGuiManager().openBrowser(player, WarpGuiHolder.Screen.FAVOURITES, null, WarpSort.MONTHLY_VISITS, null, 0);
+                    plugin.getGuiManager().openBrowser(player, WarpGuiHolder.Screen.FAVOURITES, null, warps.getPlayerSort(player.getUniqueId()), null, 0);
                 }
                 return true;
             }
             case "history", "visited", "visitedwarps", "recent" -> {
-                plugin.getGuiManager().openBrowser(player, WarpGuiHolder.Screen.HISTORY, null, WarpSort.MONTHLY_VISITS, null, 0);
+                plugin.getGuiManager().openBrowser(player, WarpGuiHolder.Screen.HISTORY, null, warps.getPlayerSort(player.getUniqueId()), null, 0);
                 return true;
             }
             case "search", "find" -> {
                 if (args.length >= 2) {
                     String q = String.join(" ", Arrays.copyOfRange(args, 1, args.length));
-                    plugin.getGuiManager().openBrowser(player, WarpGuiHolder.Screen.SEARCH, null, WarpSort.MONTHLY_VISITS, q, 0);
+                    plugin.getGuiManager().openBrowser(player, WarpGuiHolder.Screen.SEARCH, null, warps.getPlayerSort(player.getUniqueId()), q, 0);
                 } else {
                     plugin.getDialogManager().openSearchDialog(player, null);
                 }
@@ -280,7 +280,7 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
             }
             case "manage", "edit", "settings" -> {
                 if (args.length < 2) {
-                    plugin.getGuiManager().openBrowser(player, WarpGuiHolder.Screen.MY_WARPS, null, WarpSort.ALPHABETICAL, null, 0);
+                    plugin.getGuiManager().openBrowser(player, WarpGuiHolder.Screen.MY_WARPS, null, warps.getPlayerSort(player.getUniqueId()), null, 0);
                     return true;
                 }
                 Optional<PlayerWarp> target = requireManagedWarp(player, args[1]);
@@ -606,13 +606,27 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
             }
             case "sponsor" -> {
                 if (args.length < 2) {
-                    player.sendMessage(TextUtil.color(TextUtil.PREFIX + "Usage: &#7db597/w sponsor <warp> [slot]"));
+                    player.sendMessage(TextUtil.color(TextUtil.PREFIX + "Usage: &#7db597/" + plugin.getBaseCommand() + " sponsor <warp> [slot|remove] &8| &#7db597/" + plugin.getBaseCommand() + " sponsor remove <warp>"));
+                    return true;
+                }
+                if (args[1].equalsIgnoreCase("remove") || args[1].equalsIgnoreCase("cancel")) {
+                    if (args.length < 3) {
+                        player.sendMessage(TextUtil.color(TextUtil.PREFIX + "Usage: &#7db597/" + plugin.getBaseCommand() + " sponsor remove <warp>"));
+                        return true;
+                    }
+                    Optional<PlayerWarp> target = requireManagedWarp(player, args[2]);
+                    if (target.isEmpty()) return true;
+                    WarpManager.ActionResult r = warps.removeSponsorNoRefund(player, target.get());
+                    player.sendMessage(TextUtil.color(TextUtil.PREFIX + (r.ok() ? "" : "&c") + r.message()));
                     return true;
                 }
                 Optional<PlayerWarp> target = requireManagedWarp(player, args[1]);
                 if (target.isEmpty()) return true;
                 if (args.length == 2) {
                     plugin.getDialogManager().openSponsorSlotsForWarp(player, target.get(), null);
+                } else if (args[2].equalsIgnoreCase("remove") || args[2].equalsIgnoreCase("cancel")) {
+                    WarpManager.ActionResult r = warps.removeSponsorNoRefund(player, target.get());
+                    player.sendMessage(TextUtil.color(TextUtil.PREFIX + (r.ok() ? "" : "&c") + r.message()));
                 } else {
                     try {
                         int slot = Integer.parseInt(args[2]);
@@ -680,7 +694,7 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
                 return true;
             }
             String display = warps.resolveOwnerDisplayName(ownerUuid.get(), viewOwnerName);
-            plugin.getGuiManager().openPlayerWarps(viewer, ownerUuid.get(), display, WarpSort.ALPHABETICAL, 0);
+            plugin.getGuiManager().openPlayerWarps(viewer, ownerUuid.get(), display, warps.getPlayerSort(viewer.getUniqueId()), 0);
             return true;
         }
 
@@ -694,17 +708,18 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
             return;
         }
         String t = target.toLowerCase(Locale.ROOT);
+        WarpSort savedSort = warps.getPlayerSort(player.getUniqueId());
         switch (t) {
             case "all", "playerwarp", "warps" ->
-                    plugin.getGuiManager().openBrowser(player, WarpGuiHolder.Screen.ALL, null, WarpSort.MONTHLY_VISITS, null, 0);
+                    plugin.getGuiManager().openBrowser(player, WarpGuiHolder.Screen.ALL, null, savedSort, null, 0);
             case "mywarps", "my", "mine" ->
-                    plugin.getGuiManager().openBrowser(player, WarpGuiHolder.Screen.MY_WARPS, null, WarpSort.ALPHABETICAL, null, 0);
+                    plugin.getGuiManager().openBrowser(player, WarpGuiHolder.Screen.MY_WARPS, null, savedSort, null, 0);
             case "favourite", "favourites", "favorite", "favorites", "fav" ->
-                    plugin.getGuiManager().openBrowser(player, WarpGuiHolder.Screen.FAVOURITES, null, WarpSort.MONTHLY_VISITS, null, 0);
+                    plugin.getGuiManager().openBrowser(player, WarpGuiHolder.Screen.FAVOURITES, null, savedSort, null, 0);
             case "visitedwarps", "visited", "history", "recent" ->
-                    plugin.getGuiManager().openBrowser(player, WarpGuiHolder.Screen.HISTORY, null, WarpSort.MONTHLY_VISITS, null, 0);
+                    plugin.getGuiManager().openBrowser(player, WarpGuiHolder.Screen.HISTORY, null, savedSort, null, 0);
             case "shops", "community", "minigames", "others", "other" ->
-                    plugin.getGuiManager().openBrowser(player, WarpGuiHolder.Screen.CATEGORY, WarpCategory.fromString(t), WarpSort.MONTHLY_VISITS, null, 0);
+                    plugin.getGuiManager().openBrowser(player, WarpGuiHolder.Screen.CATEGORY, WarpCategory.fromString(t), savedSort, null, 0);
             default -> plugin.getGuiManager().openHub(player);
         }
     }
@@ -856,9 +871,9 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
                 int moved = warps.transferAllByOwner(sender, oldOwner, newOwner);
                 sender.sendMessage(TextUtil.color(TextUtil.PREFIX + "Transferred &#48ab76" + moved + " &fwarps from &#7db597" + args[2] + " &fto &#7db597" + args[3] + "&f."));
             }
-            case "remove-sponsor" -> {
+            case "remove-sponsor", "unsponsor", "removesponsor" -> {
                 if (args.length < 3) {
-                    sender.sendMessage(TextUtil.color(TextUtil.PREFIX + "Usage: &#7db597/w admin remove-sponsor <warp>"));
+                    sender.sendMessage(TextUtil.color(TextUtil.PREFIX + "Usage: &#7db597/" + plugin.getBaseCommand() + " admin remove-sponsor <warp>"));
                     return true;
                 }
                 Optional<PlayerWarp> w = warps.getWarp(args[2]);
@@ -866,7 +881,7 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
                     sender.sendMessage(TextUtil.color(TextUtil.PREFIX + "Warp not found."));
                     return true;
                 }
-                WarpManager.ActionResult r = warps.cancelSponsorWithRefund(sender, w.get());
+                WarpManager.ActionResult r = warps.removeSponsorNoRefund(sender, w.get());
                 sender.sendMessage(TextUtil.color(TextUtil.PREFIX + (r.ok() ? "" : "&c") + r.message()));
             }
             case "purge-monthly" -> {
@@ -1010,9 +1025,19 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
                         filterPrefix(List.of("all", "shops", "community", "minigames", "others", "mywarps", "favourite", "visitedwarps"), args[1]);
                 case "tp", "visit", "go", "info", "rate", "fav", "favourite", "favorite" ->
                         filterPrefix(warps.getAllWarps().stream().map(PlayerWarp::getName).toList(), args[1]);
+                case "sponsor" -> {
+                    List<String> opts = new ArrayList<>();
+                    opts.add("remove");
+                    if (sender instanceof Player p && !p.hasPermission("pw.admin")) {
+                        warps.getWarpsByOwner(p.getUniqueId()).forEach(w -> opts.add(w.getName()));
+                    } else {
+                        warps.getAllWarps().forEach(w -> opts.add(w.getName()));
+                    }
+                    yield filterPrefix(opts, args[1]);
+                }
                 case "manage", "edit", "settings", "remove", "delete", "desc", "description", "category", "cat",
                      "icon", "reposition", "relocate", "move", "rename", "lock", "unlock", "password", "pw",
-                     "ban", "unban", "whitelist", "setowner", "transfer", "sponsor" -> {
+                     "ban", "unban", "whitelist", "setowner", "transfer" -> {
                     List<String> names = (sender instanceof Player p && !p.hasPermission("pw.admin"))
                             ? warps.getWarpsByOwner(p.getUniqueId()).stream().map(PlayerWarp::getName).toList()
                             : warps.getAllWarps().stream().map(PlayerWarp::getName).toList();
@@ -1020,7 +1045,7 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
                 }
                 case "list", "all" -> filterPrefix(List.of("all", "shops", "community", "minigames", "others"), args[1]);
                 case "admin" -> (sender.hasPermission("pw.admin") || sender.hasPermission("pw.admin.*"))
-                        ? filterPrefix(List.of("reload", "delete", "purge-world", "removeall", "transferall", "remove-sponsor", "purge-monthly", "refresh-spotlight", "migrate-playerwarps"), args[1])
+                        ? filterPrefix(List.of("reload", "delete", "purge-world", "removeall", "transferall", "remove-sponsor", "unsponsor", "purge-monthly", "refresh-spotlight", "migrate-playerwarps"), args[1])
                         : List.of();
                 default -> List.of();
             };
@@ -1032,6 +1057,15 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
                 case "icon" -> filterPrefix(List.of("reset"), args[2]);
                 case "password", "pw" -> filterPrefix(List.of("clear"), args[2]);
                 case "rate" -> filterPrefix(List.of("5", "4", "3", "2", "1"), args[2]);
+                case "sponsor" -> {
+                    if (args[1].equalsIgnoreCase("remove") || args[1].equalsIgnoreCase("cancel")) {
+                        List<String> sponsored = warps.getActiveSponsors().values().stream()
+                                .filter(w -> !(sender instanceof Player p) || w.isOwner(p.getUniqueId()) || warps.isSponsorAdmin(p) || warps.hasAdminBypass(p))
+                                .map(PlayerWarp::getName).toList();
+                        yield filterPrefix(sponsored, args[2]);
+                    }
+                    yield filterPrefix(List.of("remove", "1", "2", "3", "4", "5", "6", "7"), args[2]);
+                }
                 case "ban", "unban", "setowner", "transfer" ->
                         filterPrefix(Bukkit.getOnlinePlayers().stream().map(Player::getName).toList(), args[2]);
                 case "whitelist" -> filterPrefix(List.of("toggle", "add", "remove", "list"), args[2]);
@@ -1044,7 +1078,7 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
                     if (args[1].equalsIgnoreCase("removeall") || args[1].equalsIgnoreCase("transferall")) {
                         yield filterPrefix(Bukkit.getOnlinePlayers().stream().map(Player::getName).toList(), args[2]);
                     }
-                    if (args[1].equalsIgnoreCase("delete") || args[1].equalsIgnoreCase("remove-sponsor")) {
+                    if (args[1].equalsIgnoreCase("delete") || args[1].equalsIgnoreCase("remove-sponsor") || args[1].equalsIgnoreCase("unsponsor")) {
                         yield filterPrefix(warps.getAllWarps().stream().map(PlayerWarp::getName).toList(), args[2]);
                     }
                     yield List.of();

@@ -129,7 +129,8 @@ public class WarpDatabase implements AutoCloseable {
                 CREATE TABLE IF NOT EXISTS player_meta (
                     player_uuid TEXT PRIMARY KEY,
                     player_name TEXT NOT NULL,
-                    sponsor_cooldown_until INTEGER NOT NULL DEFAULT 0
+                    sponsor_cooldown_until INTEGER NOT NULL DEFAULT 0,
+                    player_sort TEXT
                 );
             """);
 
@@ -140,9 +141,12 @@ public class WarpDatabase implements AutoCloseable {
                 );
             """);
 
-            // Schema upgrade safeguard for existing DBs
+            // Schema upgrade safeguards for existing DBs
             try {
                 st.execute("ALTER TABLE warps ADD COLUMN monthly_visits INTEGER NOT NULL DEFAULT 0;");
+            } catch (SQLException ignored) {}
+            try {
+                st.execute("ALTER TABLE player_meta ADD COLUMN player_sort TEXT;");
             } catch (SQLException ignored) {}
 
             st.execute("CREATE INDEX IF NOT EXISTS idx_warps_owner ON warps(owner_uuid);");
@@ -252,6 +256,19 @@ public class WarpDatabase implements AutoCloseable {
             while (rs.next()) {
                 try {
                     out.put(UUID.fromString(rs.getString(1)), rs.getLong(2));
+                } catch (Exception ignored) {}
+            }
+        }
+        return out;
+    }
+
+    public synchronized Map<UUID, String> loadPlayerSorts() throws SQLException {
+        Map<UUID, String> out = new HashMap<>();
+        try (Statement st = connection.createStatement();
+             ResultSet rs = st.executeQuery("SELECT player_uuid, player_sort FROM player_meta WHERE player_sort IS NOT NULL AND player_sort != ''")) {
+            while (rs.next()) {
+                try {
+                    out.put(UUID.fromString(rs.getString(1)), rs.getString(2));
                 } catch (Exception ignored) {}
             }
         }
@@ -461,11 +478,31 @@ public class WarpDatabase implements AutoCloseable {
     }
 
     public synchronized void savePlayerMeta(UUID playerUuid, String name, long sponsorCooldownUntil) throws SQLException {
-        try (PreparedStatement ps = connection.prepareStatement(
-                "INSERT OR REPLACE INTO player_meta (player_uuid, player_name, sponsor_cooldown_until) VALUES (?, ?, ?)")) {
+        try (PreparedStatement ps = connection.prepareStatement("""
+                INSERT INTO player_meta (player_uuid, player_name, sponsor_cooldown_until)
+                VALUES (?, ?, ?)
+                ON CONFLICT(player_uuid) DO UPDATE SET
+                    player_name = excluded.player_name,
+                    sponsor_cooldown_until = excluded.sponsor_cooldown_until
+                """)) {
             ps.setString(1, playerUuid.toString());
             ps.setString(2, name != null ? name : "Unknown");
             ps.setLong(3, sponsorCooldownUntil);
+            ps.executeUpdate();
+        }
+    }
+
+    public synchronized void savePlayerSort(UUID playerUuid, String name, String sortName) throws SQLException {
+        try (PreparedStatement ps = connection.prepareStatement("""
+                INSERT INTO player_meta (player_uuid, player_name, sponsor_cooldown_until, player_sort)
+                VALUES (?, ?, 0, ?)
+                ON CONFLICT(player_uuid) DO UPDATE SET
+                    player_name = excluded.player_name,
+                    player_sort = excluded.player_sort
+                """)) {
+            ps.setString(1, playerUuid.toString());
+            ps.setString(2, name != null ? name : "Unknown");
+            ps.setString(3, sortName);
             ps.executeUpdate();
         }
     }

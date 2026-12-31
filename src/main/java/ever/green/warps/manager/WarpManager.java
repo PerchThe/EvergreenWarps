@@ -86,6 +86,7 @@ public class WarpManager implements EvergreenWarpsAPI {
     private final Map<Integer, PlayerWarp> byId = new ConcurrentHashMap<>();
     private final Map<String, PlayerWarp> byNameLower = new ConcurrentHashMap<>();
     private final Map<UUID, Long> sponsorCooldowns = new ConcurrentHashMap<>();
+    private final Map<UUID, WarpSort> playerSorts = new ConcurrentHashMap<>();
     private final Map<UUID, Long> teleportCooldowns = new ConcurrentHashMap<>();
     private final Map<String, Long> visitCooldowns = new ConcurrentHashMap<>();
     private final Map<String, Long> unsafeConfirms = new ConcurrentHashMap<>();
@@ -146,6 +147,12 @@ public class WarpManager implements EvergreenWarpsAPI {
 
         sponsorCooldowns.clear();
         sponsorCooldowns.putAll(loadedCooldowns);
+        playerSorts.clear();
+        for (Map.Entry<UUID, String> e : database.loadPlayerSorts().entrySet()) {
+            try {
+                playerSorts.put(e.getKey(), WarpSort.valueOf(e.getValue()));
+            } catch (IllegalArgumentException ignored) {}
+        }
         recentHistoryCache.clear();
 
         expireFinishedSponsors();
@@ -963,6 +970,39 @@ public class WarpManager implements EvergreenWarpsAPI {
         }
 
         return ActionResult.success("Sponsored &#48ab76" + warp.getName() + " &fin slot &#7db597#" + slot + " &ffor &#7db597" + TextUtil.formatDuration(cfg.durationSeconds()) + "&f!", warp);
+    }
+
+    public WarpSort getPlayerSort(UUID uuid) {
+        if (uuid == null) return WarpSort.MONTHLY_VISITS;
+        return playerSorts.getOrDefault(uuid, WarpSort.MONTHLY_VISITS);
+    }
+
+    public void setPlayerSort(Player player, WarpSort sort) {
+        if (player == null || sort == null) return;
+        UUID uuid = player.getUniqueId();
+        String name = player.getName();
+        playerSorts.put(uuid, sort);
+        runAsync(() -> {
+            try {
+                database.savePlayerSort(uuid, name, sort.name());
+            } catch (SQLException ignored) {}
+        });
+    }
+
+    public ActionResult removeSponsorNoRefund(CommandSender actor, PlayerWarp warp) {
+        if (!warp.isSponsorActive()) {
+            return ActionResult.error("That warp does not have an active sponsor slot.");
+        }
+        if (actor instanceof Player p) {
+            boolean allowed = warp.isOwner(p.getUniqueId()) || isSponsorAdmin(p) || hasAdminBypass(p);
+            if (!allowed) {
+                return ActionResult.error("You don't have permission to remove this warp's sponsor.");
+            }
+        }
+        int slot = warp.getSponsorSlot();
+        warp.clearSponsor();
+        saveWarpAsync(warp);
+        return ActionResult.success("Removed sponsor slot &#7db597#" + slot + " &ffrom &#48ab76" + warp.getName() + " &7(no refund)&f.", warp);
     }
 
     public ActionResult cancelSponsorWithRefund(CommandSender actor, PlayerWarp warp) {
