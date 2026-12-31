@@ -473,7 +473,6 @@ public class WarpGuiManager implements Listener {
                     List.of(
                             "&fCurrent: &#48ab76" + effectiveSort.getLabel(),
                             "&fNext: &#7db597" + effectiveSort.next().getLabel(),
-                            "&7(Saved automatically across menus)",
                             "&f",
                             "&#7db597Left Click &fto cycle sort",
                             "&#7db597Right Click &fto pick sort"

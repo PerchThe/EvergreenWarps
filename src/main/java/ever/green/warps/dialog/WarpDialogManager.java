@@ -1652,8 +1652,6 @@ public class WarpDialogManager {
     public void openSortPickerDialog(Player player, WarpGuiHolder holder) {
         List<DialogBody> bodies = new ArrayList<>();
         bodies.add(headerBody(TextUtil.makeGlowingIcon(Material.HOPPER), "&#48ab76Choose Warp Sort"));
-        bodies.add(DialogBody.plainMessage(TextUtil.color(
-                "&7Your selection is saved automatically across all warp menus."), 310));
 
         ClickCallback.Options cb = opts();
         List<ActionButton> buttons = new ArrayList<>();
