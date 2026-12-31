@@ -95,7 +95,6 @@ public class WarpManager implements EvergreenWarpsAPI {
     private final Map<String, Long> visitCooldowns = new ConcurrentHashMap<>();
     private final Map<String, Long> unsafeConfirms = new ConcurrentHashMap<>();
     private final Map<UUID, List<Integer>> recentHistoryCache = new ConcurrentHashMap<>();
-    private final Map<Integer, Integer> stockedShopCounts = new ConcurrentHashMap<>();
     private record CachedSkinTexture(String value, String signature) {}
     private final Map<UUID, CachedSkinTexture> skinTextureCache = new ConcurrentHashMap<>();
     private final Set<UUID> pendingTeleports = ConcurrentHashMap.newKeySet();
@@ -632,18 +631,6 @@ public class WarpManager implements EvergreenWarpsAPI {
     }
 
     // ---- Warp lifecycle ----
-
-    public int getStockedShopCount(int warpId) {
-        return stockedShopCounts.getOrDefault(warpId, 0);
-    }
-
-    public void refreshStockedShopsNow() {
-        if (shuttingDown || !plugin.isEnabled()) return;
-        Map<Integer, Integer> fresh = hooks.computeStockedShopCounts(new ArrayList<>(byId.values()));
-        if (shuttingDown) return;
-        stockedShopCounts.keySet().retainAll(fresh.keySet());
-        stockedShopCounts.putAll(fresh);
-    }
 
     public ActionResult createWarp(Player player, String rawName) {
         return createWarp(player, rawName, WarpCategory.OTHERS, null);
@@ -1671,8 +1658,6 @@ public class WarpManager implements EvergreenWarpsAPI {
             if (category != null && w.getCategory() != category) continue;
             if (onlyOwner != null && !w.isOwner(onlyOwner)) continue;
             if (onlyFavouritedBy != null && !w.isFavouritedBy(onlyFavouritedBy)) continue;
-            if (effectiveFilter == ever.green.warps.gui.WarpGuiHolder.WarpFilter.STOCKED_SHOPS
-                    && getStockedShopCount(w.getId()) <= 0) continue;
             if (effectiveFilter == ever.green.warps.gui.WarpGuiHolder.WarpFilter.ONLINE_OWNERS
                     && !hooks.isPlayerVisibleOnline(viewer, w.getOwnerUuid())) continue;
             if (q != null) {
@@ -1689,9 +1674,6 @@ public class WarpManager implements EvergreenWarpsAPI {
                     .thenComparingInt(PlayerWarp::getVisits).reversed()
                     .thenComparing(PlayerWarp::getName, String.CASE_INSENSITIVE_ORDER);
             case VISITS -> Comparator.comparingInt(PlayerWarp::getVisits).reversed()
-                    .thenComparing(PlayerWarp::getName, String.CASE_INSENSITIVE_ORDER);
-            case MOST_STOCKED -> Comparator.comparingInt((PlayerWarp w) -> getStockedShopCount(w.getId())).reversed()
-                    .thenComparingInt(PlayerWarp::getMonthlyVisits).reversed()
                     .thenComparing(PlayerWarp::getName, String.CASE_INSENSITIVE_ORDER);
             case RATING -> Comparator.comparingDouble(PlayerWarp::getAverageRating).reversed()
                     .thenComparingInt(PlayerWarp::getRatingCount).reversed()

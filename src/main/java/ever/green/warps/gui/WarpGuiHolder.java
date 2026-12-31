@@ -29,7 +29,6 @@ public class WarpGuiHolder implements InventoryHolder {
 
     public enum WarpFilter {
         ALL("All Warps"),
-        STOCKED_SHOPS("Stocked Shops"),
         ONLINE_OWNERS("Online Owners");
 
         private final String label;

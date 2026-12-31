@@ -152,7 +152,6 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
                 if (args.length >= 2) {
                     sort = switch (args[1].toLowerCase(Locale.ROOT)) {
                         case "visits", "total", "all" -> WarpSort.VISITS;
-                        case "shops", "stocked" -> WarpSort.MOST_STOCKED;
                         case "rating", "rated", "stars" -> WarpSort.RATING;
                         case "fav", "favs", "favourites", "favorites" -> WarpSort.FAVOURITES;
                         case "newest", "new" -> WarpSort.NEWEST;
@@ -1072,7 +1071,7 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
                 case "open", "menu", "hub" ->
                         filterPrefix(List.of("all", "shops", "community", "minigames", "others", "mywarps", "favourite", "visitedwarps"), args[1]);
                 case "top" ->
-                        filterPrefix(List.of("monthly", "visits", "shops", "rating", "favourites", "newest"), args[1]);
+                        filterPrefix(List.of("monthly", "visits", "rating", "favourites", "newest"), args[1]);
                 case "player", "owner", "by" ->
                         filterPrefix(warps.getAllOwnerNames(), args[1]);
                 case "tp", "visit", "go", "info", "rate", "fav", "favourite", "favorite" ->

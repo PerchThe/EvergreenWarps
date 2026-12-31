@@ -432,11 +432,9 @@ public class WarpGuiManager implements Listener {
                     )));
         } else if (supportsFilter(screen)) {
             boolean active = effectiveFilter != WarpGuiHolder.WarpFilter.ALL;
-            Material filterMat = switch (effectiveFilter) {
-                case STOCKED_SHOPS -> Material.CHEST;
-                case ONLINE_OWNERS -> Material.EMERALD;
-                default -> Material.SPYGLASS;
-            };
+            Material filterMat = effectiveFilter == WarpGuiHolder.WarpFilter.ONLINE_OWNERS
+                    ? Material.EMERALD
+                    : Material.SPYGLASS;
             List<String> filterLore = new ArrayList<>();
             filterLore.add("&fFilter visible warps:");
             for (WarpGuiHolder.WarpFilter f : WarpGuiHolder.WarpFilter.values()) {
@@ -538,10 +536,6 @@ public class WarpGuiManager implements Listener {
         }
         lore.add("&7Monthly Visits: &#7db597" + String.format(Locale.US, "%,d", warp.getMonthlyVisits()));
         lore.add("&7Total Visits: &f" + String.format(Locale.US, "%,d", warp.getVisits()));
-        int stockedShops = warps.getStockedShopCount(warp.getId());
-        if (warp.getCategory() == WarpCategory.SHOPS || stockedShops > 0) {
-            lore.add("&7Stocked Shops: " + (stockedShops > 0 ? "&#48ab76" + stockedShops : "&8None"));
-        }
         boolean ownerOnline = plugin.getHooks().isPlayerVisibleOnline(viewer, warp.getOwnerUuid());
         lore.add("&7Owner: &f" + warp.getOwnerName() + (ownerOnline ? " &#48ab76● Online" : ""));
         lore.add("&7Category: &#7db597" + warp.getCategory().getDisplayName());

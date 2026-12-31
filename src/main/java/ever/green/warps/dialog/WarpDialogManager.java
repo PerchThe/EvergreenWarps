@@ -351,7 +351,7 @@ public class WarpDialogManager {
         }
 
         buttons.add(ActionButton.builder(TextUtil.color("&#7db597Warp Stats"))
-                .tooltip(TextUtil.color("&#48ab76Warp Statistics\n&7View visits, favourites, rating breakdown,\n&7stocked shops, and sponsor status.\n\n&#7db597Click here &fto view stats!"))
+                .tooltip(TextUtil.color("&#48ab76Warp Statistics\n&7View visits, favourites, rating breakdown,\n&7and sponsor status.\n\n&#7db597Click here &fto view stats!"))
                 .width(154)
                 .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
@@ -1873,7 +1873,6 @@ public class WarpDialogManager {
             if (s >= 1 && s <= 5) starCounts[s]++;
         }
         int totalRatings = warp.getRatingCount();
-        int stocked = warps.getStockedShopCount(warp.getId());
 
         StringBuilder ratingLines = new StringBuilder();
         if (totalRatings == 0) {
@@ -1896,9 +1895,6 @@ public class WarpDialogManager {
                 .append("  &8•  &7Total Visits: &f").append(String.format(Locale.US, "%,d", warp.getVisits()))
                 .append("\n&7Favourites: &#48ab76").append(warp.getFavouriteCount())
                 .append("  &8•  &7Web Map Pin: ").append(warp.isHiddenOnMap() ? "&cHidden" : "&#48ab76Visible");
-        if (warp.getCategory() == WarpCategory.SHOPS || stocked > 0) {
-            overview.append("\n&7Stocked Shops Nearby: ").append(stocked > 0 ? "&#48ab76" + stocked : "&8None");
-        }
         if (warp.isSponsorActive()) {
             long remSec = Math.max(0L, (warp.getSponsorExpiresAt() - System.currentTimeMillis()) / 1000L);
             overview.append("\n&e★ Sponsored Slot #").append(warp.getSponsorSlot())

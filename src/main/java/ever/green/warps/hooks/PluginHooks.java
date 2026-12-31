@@ -65,13 +65,9 @@ public class PluginHooks {
     private final Map<String, SimpleLayerProvider> mapLayers = new HashMap<>();
     private static final Key WARP_LAYER_KEY = Key.of("evergreenwarps");
 
-    // Reload-safe reflection caches for EvergreenShopFinder & QuickShop-Hikari
+    // Reload-safe reflection caches for EvergreenShopFinder
     private volatile Plugin cachedShopFinderPlugin;
     private volatile Method mIsExcluded, mAddExcluded, mRemoveExcluded;
-
-    private record CachedShopStock(boolean stocked, long fetchedAt) {}
-    private final Map<Long, CachedShopStock> qsDbStockCache = new ConcurrentHashMap<>();
-    private static final long QS_DB_CACHE_TTL_MS = 10 * 60 * 1000L;
 
     public PluginHooks(EvergreenWarpsPlugin plugin) {
         this.plugin = plugin;
@@ -265,144 +261,6 @@ public class PluginHooks {
         } catch (Throwable ignored) {
             return false;
         }
-    }
-
-    // ---- QuickShop-Hikari Stocked Shop Count per Warp (128-block radius, async & zero chunk loads) ----
-
-    public Map<Integer, Integer> computeStockedShopCounts(Collection<PlayerWarp> warps) {
-        Map<Integer, Integer> counts = new HashMap<>();
-        Plugin qsPlugin = Bukkit.getPluginManager().getPlugin("QuickShop-Hikari");
-        if (qsPlugin == null || !qsPlugin.isEnabled() || warps == null || warps.isEmpty()) {
-            return counts;
-        }
-        try {
-            ClassLoader cl = qsPlugin.getClass().getClassLoader();
-            Class<?> apiCls = Class.forName("com.ghostchu.quickshop.api.QuickShopAPI", true, cl);
-            Object api = apiCls.getMethod("getInstance").invoke(null);
-            if (api == null) return counts;
-            Object shopMgr = api.getClass().getMethod("getShopManager").invoke(api);
-            if (shopMgr == null) return counts;
-            Object rawShops = shopMgr.getClass().getMethod("getAllShops").invoke(shopMgr);
-            if (!(rawShops instanceof Collection<?> allShops) || allShops.isEmpty()) return counts;
-
-            // Spatial grid index: 128-block cells per world so 10,000+ shops check against 1,200+ warps in <2ms
-            Map<String, Map<Long, List<PlayerWarp>>> grid = new HashMap<>();
-            for (PlayerWarp w : warps) {
-                if (w.isLocked()) continue;
-                String wk = w.getWorld().toLowerCase(Locale.ROOT);
-                long cell = packCell((int) Math.floor(w.getX()) >> 7, (int) Math.floor(w.getZ()) >> 7);
-                grid.computeIfAbsent(wk, k -> new HashMap<>())
-                        .computeIfAbsent(cell, k -> new ArrayList<>())
-                        .add(w);
-            }
-
-            Method mQueryDbCache = null;
-            try {
-                Class<?> shopInterface = Class.forName("com.ghostchu.quickshop.api.shop.Shop", true, cl);
-                mQueryDbCache = shopMgr.getClass().getMethod("queryShopInventoryCacheInDatabase", shopInterface);
-            } catch (Throwable ignored) {}
-
-            Method mLoc = null, mId = null, mUnlimited = null, mSelling = null, mBuying = null, mRemStock = null, mRemSpace = null;
-            long now = System.currentTimeMillis();
-
-            for (Object shop : allShops) {
-                if (shop == null) continue;
-                if (mLoc == null) {
-                    Class<?> sc = shop.getClass();
-                    mLoc = sc.getMethod("bukkitLocation");
-                    mId = sc.getMethod("getShopId");
-                    mUnlimited = sc.getMethod("isUnlimited");
-                    mSelling = sc.getMethod("isSelling");
-                    mBuying = sc.getMethod("isBuying");
-                    mRemStock = sc.getMethod("getRemainingStock");
-                    mRemSpace = sc.getMethod("getRemainingSpace");
-                }
-                Location loc = (Location) mLoc.invoke(shop);
-                if (loc == null || loc.getWorld() == null) continue;
-
-                Map<Long, List<PlayerWarp>> worldGrid = grid.get(loc.getWorld().getName().toLowerCase(Locale.ROOT));
-                if (worldGrid == null) continue;
-
-                int cx = loc.getBlockX() >> 7;
-                int cz = loc.getBlockZ() >> 7;
-                double sx = loc.getX(), sy = loc.getY(), sz = loc.getZ();
-
-                // Collect warps within 128 blocks first so we skip stock checks for shops nowhere near any warp
-                List<PlayerWarp> nearbyWarps = null;
-                for (int ox = -1; ox <= 1; ox++) {
-                    for (int oz = -1; oz <= 1; oz++) {
-                        List<PlayerWarp> bucket = worldGrid.get(packCell(cx + ox, cz + oz));
-                        if (bucket == null) continue;
-                        for (PlayerWarp w : bucket) {
-                            double dx = sx - w.getX();
-                            if (Math.abs(dx) > 128.0) continue;
-                            double dz = sz - w.getZ();
-                            if (Math.abs(dz) > 128.0) continue;
-                            double dy = sy - w.getY();
-                            if ((dx * dx + dy * dy + dz * dz) <= 16384.0) {
-                                if (nearbyWarps == null) nearbyWarps = new ArrayList<>(2);
-                                nearbyWarps.add(w);
-                            }
-                        }
-                    }
-                }
-                if (nearbyWarps == null) continue;
-
-                boolean stocked;
-                if ((boolean) mUnlimited.invoke(shop)) {
-                    stocked = true;
-                } else {
-                    boolean selling = (boolean) mSelling.invoke(shop);
-                    boolean buying = (boolean) mBuying.invoke(shop);
-                    int rem = selling ? (int) mRemStock.invoke(shop)
-                            : (buying ? (int) mRemSpace.invoke(shop) : 0);
-                    if (rem > 0) {
-                        stocked = true;
-                    } else if (rem == 0) {
-                        stocked = false;
-                    } else {
-                        // Unloaded since restart: check QuickShop's DB inventory cache (TTL-cached in memory)
-                        long shopId = (long) mId.invoke(shop);
-                        CachedShopStock cached = qsDbStockCache.get(shopId);
-                        if (cached != null && (now - cached.fetchedAt()) < QS_DB_CACHE_TTL_MS) {
-                            stocked = cached.stocked();
-                        } else {
-                            stocked = queryQuickShopDbStocked(shopMgr, mQueryDbCache, shop, selling);
-                            qsDbStockCache.put(shopId, new CachedShopStock(stocked, now));
-                        }
-                    }
-                }
-
-                if (stocked) {
-                    for (PlayerWarp w : nearbyWarps) {
-                        counts.merge(w.getId(), 1, Integer::sum);
-                    }
-                }
-            }
-        } catch (Throwable ignored) {}
-        return counts;
-    }
-
-    private static boolean queryQuickShopDbStocked(Object shopMgr, Method mQueryDbCache, Object shop, boolean selling) {
-        if (mQueryDbCache == null) return false;
-        try {
-            Object futObj = mQueryDbCache.invoke(shopMgr, shop);
-            if (futObj instanceof CompletableFuture<?> fut) {
-                Object invCache = fut.get(150, TimeUnit.MILLISECONDS);
-                if (invCache == null) return false;
-                boolean init = (boolean) invCache.getClass().getMethod("initialized").invoke(invCache);
-                if (!init) return false;
-                int val = selling
-                        ? (int) invCache.getClass().getMethod("getStock").invoke(invCache)
-                        : (int) invCache.getClass().getMethod("getSpace").invoke(invCache);
-                return val > 0;
-            }
-        } catch (Throwable ignored) {}
-        return false;
-    }
-
-    private static long packCell(int cx, int cz) {
-        return (((long) cx) << 32) | (cz & 0xffffffffL);
     }
 
     // ---- SquareMap markers ----
