@@ -1671,17 +1671,21 @@ public class WarpManager implements EvergreenWarpsAPI {
         WarpSort effective = sort != null ? sort : WarpSort.MONTHLY_VISITS;
         Comparator<PlayerWarp> sortCmp = switch (effective) {
             case MONTHLY_VISITS -> Comparator.comparingInt(PlayerWarp::getMonthlyVisits).reversed()
-                    .thenComparingInt(PlayerWarp::getVisits).reversed()
+                    .thenComparing(Comparator.comparingInt(PlayerWarp::getVisits).reversed())
                     .thenComparing(PlayerWarp::getName, String.CASE_INSENSITIVE_ORDER);
             case VISITS -> Comparator.comparingInt(PlayerWarp::getVisits).reversed()
                     .thenComparing(PlayerWarp::getName, String.CASE_INSENSITIVE_ORDER);
             case RATING -> Comparator.comparingDouble(PlayerWarp::getAverageRating).reversed()
-                    .thenComparingInt(PlayerWarp::getRatingCount).reversed()
-                    .thenComparingInt(PlayerWarp::getVisits).reversed();
+                    .thenComparing(Comparator.comparingInt(PlayerWarp::getRatingCount).reversed())
+                    .thenComparing(Comparator.comparingInt(PlayerWarp::getVisits).reversed())
+                    .thenComparing(PlayerWarp::getName, String.CASE_INSENSITIVE_ORDER);
             case FAVOURITES -> Comparator.comparingInt(PlayerWarp::getFavouriteCount).reversed()
-                    .thenComparingInt(PlayerWarp::getVisits).reversed();
-            case NEWEST -> Comparator.comparingLong(PlayerWarp::getCreatedAt).reversed();
-            case OLDEST -> Comparator.comparingLong(PlayerWarp::getCreatedAt);
+                    .thenComparing(Comparator.comparingInt(PlayerWarp::getVisits).reversed())
+                    .thenComparing(PlayerWarp::getName, String.CASE_INSENSITIVE_ORDER);
+            case NEWEST -> Comparator.comparingLong(PlayerWarp::getCreatedAt).reversed()
+                    .thenComparing(PlayerWarp::getName, String.CASE_INSENSITIVE_ORDER);
+            case OLDEST -> Comparator.comparingLong(PlayerWarp::getCreatedAt)
+                    .thenComparing(PlayerWarp::getName, String.CASE_INSENSITIVE_ORDER);
             case ALPHABETICAL -> Comparator.comparing(PlayerWarp::getName, String.CASE_INSENSITIVE_ORDER);
             case RANDOM -> null;
         };
@@ -1787,7 +1791,7 @@ public class WarpManager implements EvergreenWarpsAPI {
         // 3. If multiple prefix matches existed and no closer typo match, pick the most visited prefix match
         if (!prefixMatches.isEmpty()) {
             prefixMatches.sort(Comparator.comparingInt(PlayerWarp::getMonthlyVisits).reversed()
-                    .thenComparingInt(PlayerWarp::getVisits).reversed());
+                    .thenComparing(Comparator.comparingInt(PlayerWarp::getVisits).reversed()));
             return Optional.of(prefixMatches.get(0));
         }
         return Optional.empty();
