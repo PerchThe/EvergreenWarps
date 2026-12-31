@@ -254,14 +254,14 @@ public class WarpGuiManager implements Listener {
 
         inv.setItem(53, TextUtil.makeIcon(
                 Material.OAK_HANGING_SIGN,
-                "&8» &#7db597Create a Warp",
+                "&8» &#48ab76Create a Warp",
                 false,
                 List.of(
-                        "&fStand where you want players to arrive",
-                        "&fand run &#48ab76/" + plugin.getBaseCommand() + " set <name>&f!",
+                        "&fCreate a warp right where you are standing!",
                         "&f",
-                        "&fCustomize anytime with &#48ab76/" + plugin.getBaseCommand() + " manage <name>&f.",
-                        "&fYour limit: &#7db597" + ownedCount + " &8/ &#7db597" + limitText
+                        "&fYour limit: &#7db597" + ownedCount + " &8/ &#7db597" + limitText,
+                        "&f",
+                        "&#7db597Click here &fto create a warp!"
                 )
         ));
 
@@ -313,8 +313,18 @@ public class WarpGuiManager implements Listener {
             inv.setItem(50, TextUtil.makeIcon(Material.ARROW, "&#7db597Next Page &8»", false,
                     List.of("&fGo to page &#48ab76" + (safePage + 2) + "&f.")));
         }
+        if (totalPages > 1) {
+            inv.setItem(51, TextUtil.makeIcon(Material.PAPER, "&8» &#7db597Page &f" + (safePage + 1) + "&8/&f" + totalPages, false,
+                    List.of("&fJump directly to any page.", "&f", "&#7db597Click here &fto jump to a page!")));
+        }
         inv.setItem(52, TextUtil.makeIcon(Material.HOPPER, "&8» &#48ab76Sort: &#7db597" + effectiveSort.getLabel(), false,
-                List.of("&fCurrent: &#48ab76" + effectiveSort.getLabel(), "&fNext: &#7db597" + effectiveSort.next().getLabel(), "&f", "&#7db597Click here &fto cycle sort!")));
+                List.of(
+                        "&fCurrent: &#48ab76" + effectiveSort.getLabel(),
+                        "&fNext: &#7db597" + effectiveSort.next().getLabel(),
+                        "&f",
+                        "&#7db597Left Click &fto cycle sort",
+                        "&#7db597Right Click &fto pick sort"
+                )));
         inv.setItem(53, TextUtil.makeIcon(Material.ENDER_PEARL, "&8» &#48ab76My Warps", false,
                 List.of("&fView and manage your own warps.")));
 
@@ -396,6 +406,21 @@ public class WarpGuiManager implements Listener {
         }
         inv.setItem(46, TextUtil.makeIcon(Material.OAK_SIGN, "&8» &#48ab76Search", false, searchLore));
 
+        if (screen == WarpGuiHolder.Screen.MY_WARPS) {
+            int owned = warps.getWarpsByOwner(player.getUniqueId()).size();
+            int lim = warps.getWarpLimit(player);
+            String limStr = lim == Integer.MAX_VALUE ? "∞" : String.valueOf(lim);
+            inv.setItem(47, TextUtil.makeIcon(Material.EMERALD, "&8» &#48ab76Create Warp Here", true,
+                    List.of(
+                            "&fCreate a new warp right where you stand",
+                            "&fwith name, category, and description.",
+                            "&f",
+                            "&fSlots Used: &#7db597" + owned + " &8/ &#7db597" + limStr,
+                            "&f",
+                            "&#7db597Click here &fto create!"
+                    )));
+        }
+
         if (safePage > 0) {
             inv.setItem(48, TextUtil.makeIcon(Material.ARROW, "&8« &#7db597Previous Page", false,
                     List.of("&fGo to page &#48ab76" + safePage + "&f.")));
@@ -409,6 +434,11 @@ public class WarpGuiManager implements Listener {
                     List.of("&fGo to page &#48ab76" + (safePage + 2) + "&f.")));
         }
 
+        if (totalPages > 1) {
+            inv.setItem(51, TextUtil.makeIcon(Material.PAPER, "&8» &#7db597Page &f" + (safePage + 1) + "&8/&f" + totalPages, false,
+                    List.of("&fJump directly to any page.", "&f", "&#7db597Click here &fto jump to a page!")));
+        }
+
         if (screen != WarpGuiHolder.Screen.HISTORY) {
             inv.setItem(52, TextUtil.makeIcon(Material.HOPPER, "&8» &#48ab76Sort: &#7db597" + effectiveSort.getLabel(), false,
                     List.of(
@@ -416,7 +446,8 @@ public class WarpGuiManager implements Listener {
                             "&fNext: &#7db597" + effectiveSort.next().getLabel(),
                             "&7(Saved automatically across menus)",
                             "&f",
-                            "&#7db597Click here &fto cycle sort!"
+                            "&#7db597Left Click &fto cycle sort",
+                            "&#7db597Right Click &fto pick sort"
                     )));
         }
 
@@ -476,7 +507,12 @@ public class WarpGuiManager implements Listener {
         }
         lore.add("&7Monthly Visits: &#7db597" + String.format(Locale.US, "%,d", warp.getMonthlyVisits()));
         lore.add("&7Total Visits: &f" + String.format(Locale.US, "%,d", warp.getVisits()));
-        lore.add("&7Owner: &f" + warp.getOwnerName());
+        int stockedShops = warps.getStockedShopCount(warp.getId());
+        if (warp.getCategory() == WarpCategory.SHOPS || stockedShops > 0) {
+            lore.add("&7Stocked Shops: " + (stockedShops > 0 ? "&#48ab76" + stockedShops : "&8None"));
+        }
+        boolean ownerOnline = plugin.getHooks().isPlayerVisibleOnline(viewer, warp.getOwnerUuid());
+        lore.add("&7Owner: &f" + warp.getOwnerName() + (ownerOnline ? " &#48ab76● Online" : ""));
         lore.add("&7Category: &#7db597" + warp.getCategory().getDisplayName());
         lore.add(String.format(Locale.US, "&7Location: &f%s, %d, %d, %d",
                 TextUtil.prettyWorld(warp.getWorld()),
@@ -511,7 +547,7 @@ public class WarpGuiManager implements Listener {
             lore.add("&cShift Right &fto remove sponsor (no refund)");
         }
 
-        meta.lore(TextUtil.lore(lore));
+        meta.lore(TextUtil.loreWithSprites(lore));
         if (showSponsorDetails && warp.isSponsorActive()) {
             meta.setEnchantmentGlintOverride(true);
         }
@@ -680,6 +716,11 @@ public class WarpGuiManager implements Listener {
                 playClick(player);
                 openBrowser(player, WarpGuiHolder.Screen.HISTORY, null, savedSort, null, 0);
             }
+            case 53 -> {
+                playClick(player);
+                player.closeInventory();
+                plugin.getDialogManager().openCreateWarpDialog(player, () -> openHub(player));
+            }
         }
     }
 
@@ -700,15 +741,17 @@ public class WarpGuiManager implements Listener {
                     plugin.getDialogManager().openSearchDialog(player, holder.getCategory());
                 }
             }
+            case 47 -> {
+                if (holder.getScreen() == WarpGuiHolder.Screen.MY_WARPS) {
+                    playClick(player);
+                    player.closeInventory();
+                    plugin.getDialogManager().openCreateWarpDialog(player, () -> reopen(player, holder));
+                }
+            }
             case 48 -> {
                 if (holder.getPage() > 0) {
                     playClick(player);
-                    if (holder.getScreen() == WarpGuiHolder.Screen.PLAYER_WARPS && holder.getViewOwnerUuid() != null) {
-                        openPlayerWarps(player, holder.getViewOwnerUuid(), holder.getViewOwnerName(), holder.getSort(), holder.getPage() - 1);
-                    } else {
-                        openBrowser(player, holder.getScreen(), holder.getCategory(), holder.getSort(),
-                                holder.getSearchQuery(), holder.getPage() - 1);
-                    }
+                    reopenWithPage(player, holder, holder.getPage() - 1);
                 }
             }
             case 49 -> {
@@ -718,24 +761,26 @@ public class WarpGuiManager implements Listener {
             case 50 -> {
                 if (holder.getPage() + 1 < holder.getTotalPages()) {
                     playClick(player);
-                    if (holder.getScreen() == WarpGuiHolder.Screen.PLAYER_WARPS && holder.getViewOwnerUuid() != null) {
-                        openPlayerWarps(player, holder.getViewOwnerUuid(), holder.getViewOwnerName(), holder.getSort(), holder.getPage() + 1);
-                    } else {
-                        openBrowser(player, holder.getScreen(), holder.getCategory(), holder.getSort(),
-                                holder.getSearchQuery(), holder.getPage() + 1);
-                    }
+                    reopenWithPage(player, holder, holder.getPage() + 1);
+                }
+            }
+            case 51 -> {
+                if (holder.getTotalPages() > 1) {
+                    playClick(player);
+                    player.closeInventory();
+                    plugin.getDialogManager().openJumpToPageDialog(player, holder, null);
                 }
             }
             case 52 -> {
                 if (holder.getScreen() != WarpGuiHolder.Screen.HISTORY) {
                     playClick(player);
-                    WarpSort nextSort = holder.getSort().next();
-                    warps.setPlayerSort(player, nextSort);
-                    if (holder.getScreen() == WarpGuiHolder.Screen.PLAYER_WARPS && holder.getViewOwnerUuid() != null) {
-                        openPlayerWarps(player, holder.getViewOwnerUuid(), holder.getViewOwnerName(), nextSort, 0);
+                    if (click.isRightClick()) {
+                        player.closeInventory();
+                        plugin.getDialogManager().openSortPickerDialog(player, holder);
                     } else {
-                        openBrowser(player, holder.getScreen(), holder.getCategory(), nextSort,
-                                holder.getSearchQuery(), 0);
+                        WarpSort nextSort = holder.getSort().next();
+                        warps.setPlayerSort(player, nextSort);
+                        reopenWithSort(player, holder, nextSort);
                     }
                 }
             }
@@ -766,7 +811,7 @@ public class WarpGuiManager implements Listener {
         warps.teleportPlayer(player, pick);
     }
 
-    private void reopen(Player player, WarpGuiHolder holder) {
+    public void reopen(Player player, WarpGuiHolder holder) {
         if (holder.getScreen() == WarpGuiHolder.Screen.HUB) {
             openHub(player);
         } else if (holder.getScreen() == WarpGuiHolder.Screen.PLAYER_WARPS && holder.getViewOwnerUuid() != null) {
@@ -774,6 +819,24 @@ public class WarpGuiManager implements Listener {
         } else {
             openBrowser(player, holder.getScreen(), holder.getCategory(), holder.getSort(),
                     holder.getSearchQuery(), holder.getPage());
+        }
+    }
+
+    public void reopenWithPage(Player player, WarpGuiHolder holder, int page) {
+        if (holder.getScreen() == WarpGuiHolder.Screen.PLAYER_WARPS && holder.getViewOwnerUuid() != null) {
+            openPlayerWarps(player, holder.getViewOwnerUuid(), holder.getViewOwnerName(), holder.getSort(), page);
+        } else {
+            openBrowser(player, holder.getScreen(), holder.getCategory(), holder.getSort(),
+                    holder.getSearchQuery(), page);
+        }
+    }
+
+    public void reopenWithSort(Player player, WarpGuiHolder holder, WarpSort sort) {
+        if (holder.getScreen() == WarpGuiHolder.Screen.PLAYER_WARPS && holder.getViewOwnerUuid() != null) {
+            openPlayerWarps(player, holder.getViewOwnerUuid(), holder.getViewOwnerName(), sort, 0);
+        } else {
+            openBrowser(player, holder.getScreen(), holder.getCategory(), sort,
+                    holder.getSearchQuery(), 0);
         }
     }
 

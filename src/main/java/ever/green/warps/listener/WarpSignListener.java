@@ -5,6 +5,7 @@ import ever.green.warps.manager.WarpManager;
 import ever.green.warps.model.PlayerWarp;
 import ever.green.warps.util.TextUtil;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.Bukkit;
 import org.bukkit.block.Block;
 import org.bukkit.block.Sign;
 import org.bukkit.block.sign.Side;
@@ -41,7 +42,17 @@ public class WarpSignListener implements Listener {
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
-        warps.updateOwnerNameIfOnline(event.getPlayer());
+        Player player = event.getPlayer();
+        warps.updateOwnerNameIfOnline(player);
+        // Gentle sponsor expiry / recently-expired nudge 7s after join (sits neatly below MOTD)
+        java.util.UUID uuid = player.getUniqueId();
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (!plugin.isEnabled()) return;
+            Player online = Bukkit.getPlayer(uuid);
+            if (online != null && online.isOnline()) {
+                warps.sendSponsorLoginNudge(online);
+            }
+        }, 140L);
     }
 
     @EventHandler

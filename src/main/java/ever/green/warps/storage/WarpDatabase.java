@@ -65,6 +65,7 @@ public class WarpDatabase implements AutoCloseable {
                     cost REAL NOT NULL DEFAULT 0.0,
                     locked INTEGER NOT NULL DEFAULT 0,
                     whitelist_enabled INTEGER NOT NULL DEFAULT 0,
+                    hidden_on_map INTEGER NOT NULL DEFAULT 0,
                     password TEXT,
                     visits INTEGER NOT NULL DEFAULT 0,
                     monthly_visits INTEGER NOT NULL DEFAULT 0,
@@ -130,7 +131,8 @@ public class WarpDatabase implements AutoCloseable {
                     player_uuid TEXT PRIMARY KEY,
                     player_name TEXT NOT NULL,
                     sponsor_cooldown_until INTEGER NOT NULL DEFAULT 0,
-                    player_sort TEXT
+                    player_sort TEXT,
+                    pending_expired_sponsor TEXT
                 );
             """);
 
@@ -146,7 +148,13 @@ public class WarpDatabase implements AutoCloseable {
                 st.execute("ALTER TABLE warps ADD COLUMN monthly_visits INTEGER NOT NULL DEFAULT 0;");
             } catch (SQLException ignored) {}
             try {
+                st.execute("ALTER TABLE warps ADD COLUMN hidden_on_map INTEGER NOT NULL DEFAULT 0;");
+            } catch (SQLException ignored) {}
+            try {
                 st.execute("ALTER TABLE player_meta ADD COLUMN player_sort TEXT;");
+            } catch (SQLException ignored) {}
+            try {
+                st.execute("ALTER TABLE player_meta ADD COLUMN pending_expired_sponsor TEXT;");
             } catch (SQLException ignored) {}
 
             st.execute("CREATE INDEX IF NOT EXISTS idx_warps_owner ON warps(owner_uuid);");
@@ -201,6 +209,9 @@ public class WarpDatabase implements AutoCloseable {
                     warp.setSponsor(spSlot, rs.getLong("sponsor_started_at"),
                             rs.getLong("sponsor_expires_at"), rs.getString("sponsor_message"));
                 }
+                try {
+                    warp.setHiddenOnMap(rs.getInt("hidden_on_map") != 0);
+                } catch (SQLException ignored) {}
                 byId.put(warp.getId(), warp);
                 list.add(warp);
             }
@@ -305,9 +316,9 @@ public class WarpDatabase implements AutoCloseable {
             INSERT INTO warps (
                 name, owner_uuid, owner_name, world, x, y, z, yaw, pitch,
                 description, category, icon_material, icon_bytes, legacy_icon_base64,
-                cost, locked, whitelist_enabled, password, visits, monthly_visits, created_at,
+                cost, locked, whitelist_enabled, hidden_on_map, password, visits, monthly_visits, created_at,
                 sponsor_slot, sponsor_started_at, sponsor_expires_at, sponsor_message
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """;
         try (PreparedStatement ps = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             bindWarpFields(ps, warp);
@@ -328,13 +339,13 @@ public class WarpDatabase implements AutoCloseable {
             UPDATE warps SET
                 name=?, owner_uuid=?, owner_name=?, world=?, x=?, y=?, z=?, yaw=?, pitch=?,
                 description=?, category=?, icon_material=?, icon_bytes=?, legacy_icon_base64=?,
-                cost=?, locked=?, whitelist_enabled=?, password=?, visits=?, monthly_visits=?, created_at=?,
+                cost=?, locked=?, whitelist_enabled=?, hidden_on_map=?, password=?, visits=?, monthly_visits=?, created_at=?,
                 sponsor_slot=?, sponsor_started_at=?, sponsor_expires_at=?, sponsor_message=?
             WHERE id=?
         """;
         try (PreparedStatement ps = connection.prepareStatement(sql)) {
             bindWarpFields(ps, warp);
-            ps.setInt(26, warp.getId());
+            ps.setInt(27, warp.getId());
             ps.executeUpdate();
         }
     }
@@ -357,14 +368,15 @@ public class WarpDatabase implements AutoCloseable {
         ps.setDouble(15, warp.getCost());
         ps.setInt(16, warp.isLocked() ? 1 : 0);
         ps.setInt(17, warp.isWhitelistEnabled() ? 1 : 0);
-        setNullableString(ps, 18, warp.getPassword());
-        ps.setInt(19, warp.getVisits());
-        ps.setInt(20, warp.getMonthlyVisits());
-        ps.setLong(21, warp.getCreatedAt());
-        ps.setInt(22, warp.getSponsorSlot());
-        ps.setLong(23, warp.getSponsorStartedAt());
-        ps.setLong(24, warp.getSponsorExpiresAt());
-        setNullableString(ps, 25, warp.getSponsorMessage());
+        ps.setInt(18, warp.isHiddenOnMap() ? 1 : 0);
+        setNullableString(ps, 19, warp.getPassword());
+        ps.setInt(20, warp.getVisits());
+        ps.setInt(21, warp.getMonthlyVisits());
+        ps.setLong(22, warp.getCreatedAt());
+        ps.setInt(23, warp.getSponsorSlot());
+        ps.setLong(24, warp.getSponsorStartedAt());
+        ps.setLong(25, warp.getSponsorExpiresAt());
+        setNullableString(ps, 26, warp.getSponsorMessage());
     }
 
     private static void setNullableString(PreparedStatement ps, int idx, String val) throws SQLException {
@@ -505,6 +517,41 @@ public class WarpDatabase implements AutoCloseable {
             ps.setString(3, sortName);
             ps.executeUpdate();
         }
+    }
+
+    public synchronized void savePendingExpiredSponsor(UUID playerUuid, String name, String warpName) throws SQLException {
+        try (PreparedStatement ps = connection.prepareStatement("""
+                INSERT INTO player_meta (player_uuid, player_name, sponsor_cooldown_until, pending_expired_sponsor)
+                VALUES (?, ?, 0, ?)
+                ON CONFLICT(player_uuid) DO UPDATE SET
+                    player_name = excluded.player_name,
+                    pending_expired_sponsor = excluded.pending_expired_sponsor
+                """)) {
+            ps.setString(1, playerUuid.toString());
+            ps.setString(2, name != null ? name : "Unknown");
+            setNullableString(ps, 3, warpName);
+            ps.executeUpdate();
+        }
+    }
+
+    public synchronized String consumePendingExpiredSponsor(UUID playerUuid) throws SQLException {
+        String found = null;
+        try (PreparedStatement ps = connection.prepareStatement(
+                "SELECT pending_expired_sponsor FROM player_meta WHERE player_uuid = ? LIMIT 1")) {
+            ps.setString(1, playerUuid.toString());
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) found = rs.getString(1);
+            }
+        }
+        if (found != null && !found.isBlank()) {
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "UPDATE player_meta SET pending_expired_sponsor = NULL WHERE player_uuid = ?")) {
+                ps.setString(1, playerUuid.toString());
+                ps.executeUpdate();
+            }
+            return found;
+        }
+        return null;
     }
 
     public synchronized void resetAllMonthlyVisits() throws SQLException {

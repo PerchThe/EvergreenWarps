@@ -3,6 +3,7 @@ package ever.green.warps.model;
 public enum WarpSort {
     MONTHLY_VISITS("Monthly Visits"),
     VISITS("Total Visits"),
+    MOST_STOCKED("Most Stocked Shops"),
     RATING("Highest Rated"),
     FAVOURITES("Most Favourited"),
     NEWEST("Newest First"),

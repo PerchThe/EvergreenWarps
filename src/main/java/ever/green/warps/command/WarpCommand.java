@@ -255,7 +255,7 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
                     return true;
                 }
                 if (args.length < 2) {
-                    player.sendMessage(TextUtil.color(TextUtil.PREFIX + "Usage: &#7db597/w set <name>"));
+                    plugin.getDialogManager().openCreateWarpDialog(player, null);
                     return true;
                 }
                 WarpManager.ActionResult r = warps.createWarp(player, args[1]);
@@ -793,11 +793,18 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
             return true;
         }
         if (args.length < 2) {
-            sender.sendMessage(TextUtil.color(TextUtil.PREFIX + "Admin: &#7db597reload&f, &#7db597delete <warp>&f, &#7db597purge-world <world>&f, &#7db597removeall <player>&f, &#7db597transferall <old> <new>&f, &#7db597remove-sponsor <warp>&f, &#7db597purge-monthly&f, &#7db597refresh-spotlight&f, &#7db597migrate-playerwarps confirm"));
+            sender.sendMessage(TextUtil.color(TextUtil.PREFIX + "Admin: &#7db597reload&f, &#7db597audit [days]&f, &#7db597delete <warp>&f, &#7db597purge-world <world>&f, &#7db597removeall <player>&f, &#7db597transferall <old> <new>&f, &#7db597remove-sponsor <warp>&f, &#7db597purge-monthly&f, &#7db597refresh-spotlight&f, &#7db597migrate-playerwarps confirm"));
             return true;
         }
         String sub = args[1].toLowerCase(Locale.ROOT);
         switch (sub) {
+            case "audit" -> {
+                int days = 180;
+                if (args.length >= 3) {
+                    try { days = Integer.parseInt(args[2]); } catch (NumberFormatException ignored) {}
+                }
+                warps.runAdminAudit(sender, days);
+            }
             case "purge-world" -> {
                 if (args.length < 3) {
                     sender.sendMessage(TextUtil.color(TextUtil.PREFIX + "Usage: &#7db597/w admin purge-world <world>"));
@@ -963,7 +970,7 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
         player.sendMessage(locLine);
 
         if (w.getDescription() != null && !w.getDescription().isBlank()) {
-            player.sendMessage(TextUtil.color("&7Description: &f" + w.getDescription()));
+            player.sendMessage(TextUtil.colorWithSprites("&7Description: &f" + w.getDescription()));
         }
 
         String base = "/" + plugin.getBaseCommand();
@@ -1045,7 +1052,7 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
                 }
                 case "list", "all" -> filterPrefix(List.of("all", "shops", "community", "minigames", "others"), args[1]);
                 case "admin" -> (sender.hasPermission("pw.admin") || sender.hasPermission("pw.admin.*"))
-                        ? filterPrefix(List.of("reload", "delete", "purge-world", "removeall", "transferall", "remove-sponsor", "unsponsor", "purge-monthly", "refresh-spotlight", "migrate-playerwarps"), args[1])
+                        ? filterPrefix(List.of("reload", "audit", "delete", "purge-world", "removeall", "transferall", "remove-sponsor", "unsponsor", "purge-monthly", "refresh-spotlight", "migrate-playerwarps"), args[1])
                         : List.of();
                 default -> List.of();
             };
@@ -1077,6 +1084,9 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
                     }
                     if (args[1].equalsIgnoreCase("removeall") || args[1].equalsIgnoreCase("transferall")) {
                         yield filterPrefix(Bukkit.getOnlinePlayers().stream().map(Player::getName).toList(), args[2]);
+                    }
+                    if (args[1].equalsIgnoreCase("audit")) {
+                        yield filterPrefix(List.of("90", "180", "365"), args[2]);
                     }
                     if (args[1].equalsIgnoreCase("delete") || args[1].equalsIgnoreCase("remove-sponsor") || args[1].equalsIgnoreCase("unsponsor")) {
                         yield filterPrefix(warps.getAllWarps().stream().map(PlayerWarp::getName).toList(), args[2]);

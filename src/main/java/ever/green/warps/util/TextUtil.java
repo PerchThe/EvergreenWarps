@@ -5,13 +5,16 @@ import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.plugin.Plugin;
 
 import java.io.ByteArrayInputStream;
 import java.io.ObjectInputStream;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -34,6 +37,8 @@ public final class TextUtil {
             .hexColors()
             .build();
     private static final MiniMessage MINI = MiniMessage.miniMessage();
+    private static volatile Plugin cachedChatPlugin;
+    private static volatile Method cachedApplyEmojisAndSprites;
 
     private TextUtil() {}
 
@@ -42,6 +47,39 @@ public final class TextUtil {
         String normalized = raw.indexOf('\u00A7') >= 0 ? raw.replace('\u00A7', '&') : raw;
         normalized = BRACE_HEX_PATTERN.matcher(normalized).replaceAll("&#$1");
         return LEGACY.deserialize(normalized).decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
+    }
+
+    /**
+     * Parses hex/legacy colors AND applies EvergreenChat's server emojis + Minecraft 26.x sprites
+     * (:bee:, :heart:, etc.) via reload-safe reflection. Falls back cleanly to color() if absent.
+     */
+    public static Component colorWithSprites(String raw) {
+        Component base = color(raw);
+        if (raw == null || raw.indexOf(':') < 0) return base;
+        try {
+            Plugin chat = Bukkit.getPluginManager().getPlugin("EvergreenChat");
+            if (chat == null || !chat.isEnabled()) return base;
+            Method m = cachedApplyEmojisAndSprites;
+            if (cachedChatPlugin != chat || m == null) {
+                Class<?> spriteCls = Class.forName("ever.green.util.SpriteUtil", true, chat.getClass().getClassLoader());
+                m = spriteCls.getMethod("applyEmojisAndSprites", Component.class, int.class);
+                cachedChatPlugin = chat;
+                cachedApplyEmojisAndSprites = m;
+            }
+            Object res = m.invoke(null, base, 6);
+            if (res instanceof Component comp) {
+                return comp.decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
+            }
+        } catch (Throwable ignored) {}
+        return base;
+    }
+
+    public static List<Component> loreWithSprites(List<String> lines) {
+        List<Component> out = new ArrayList<>(lines.size());
+        for (String line : lines) {
+            out.add(colorWithSprites(line));
+        }
+        return out;
     }
 
     public static Component mini(String raw) {

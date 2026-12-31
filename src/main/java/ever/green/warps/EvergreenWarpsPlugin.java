@@ -125,6 +125,9 @@ public class EvergreenWarpsPlugin extends JavaPlugin {
             warpManager.checkMonthlyVisitsPurge();
         }, 20L * 60, 20L * 60);
 
+        // Periodic async stocked shop count refresh for QuickShop-Hikari integration (5s after boot, then every 90s)
+        Bukkit.getScheduler().runTaskTimerAsynchronously(this, () -> warpManager.refreshStockedShopsNow(), 20L * 5, 20L * 90);
+
         // Periodic SquareMap marker refresh (skipped in side-by-side test mode)
         if (!sideBySideTestMode) {
             long mapIntervalSec = Math.max(30L, getConfig().getLong("map-markers.update-interval-seconds", 120L));

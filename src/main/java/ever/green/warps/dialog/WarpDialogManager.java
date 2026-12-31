@@ -14,6 +14,7 @@ import io.papermc.paper.registry.data.dialog.action.DialogAction;
 import io.papermc.paper.registry.data.dialog.action.DialogActionCallback;
 import io.papermc.paper.registry.data.dialog.body.DialogBody;
 import io.papermc.paper.registry.data.dialog.input.DialogInput;
+import io.papermc.paper.registry.data.dialog.input.SingleOptionDialogInput;
 import io.papermc.paper.registry.data.dialog.input.TextDialogInput;
 import io.papermc.paper.registry.data.dialog.type.DialogType;
 import net.kyori.adventure.text.event.ClickCallback;
@@ -187,7 +188,7 @@ public class WarpDialogManager {
         List<ActionButton> buttons = new ArrayList<>();
 
         buttons.add(ActionButton.builder(TextUtil.color("&#48ab76Edit Description"))
-                .tooltip(TextUtil.color("&#48ab76Warp Description\n&7Current: &f"
+                .tooltip(TextUtil.colorWithSprites("&#48ab76Warp Description\n&7Current: &f"
                         + (warp.getDescription() != null ? warp.getDescription() : "None")
                         + "\n\n&#7db597Click here &fto edit with live preview!"))
                 .width(154)
@@ -305,6 +306,50 @@ public class WarpDialogManager {
                 }, cb))
                 .build());
 
+        String mapLabel = warp.isHiddenOnMap() ? "&7Web Map Pin: OFF" : "&#48ab76Web Map Pin: ON";
+        buttons.add(ActionButton.builder(TextUtil.color(mapLabel))
+                .tooltip(TextUtil.color("&#48ab76Web Map Visibility\n&7Controls whether this warp shows a pin on the live web map.\n&fCurrently: " + (warp.isHiddenOnMap() ? "&cHidden" : "&#48ab76Visible") + "\n\n&#7db597Click here &fto toggle!"))
+                .width(154)
+                .action(safeClick((res, aud) -> {
+                    if (aud instanceof Player p) {
+                        Bukkit.getScheduler().runTask(plugin, () -> {
+                            if (!ensureWarpStillExists(p, warp)) return;
+                            warps.setHiddenOnMap(warp, !warp.isHiddenOnMap());
+                            openManageWarp(p, warp, "&#48ab76✓ Web map pin is now " + (warp.isHiddenOnMap() ? "&chidden" : "&#48ab76visible") + "&f.", true);
+                        });
+                    }
+                }, cb))
+                .build());
+
+        if (plugin.getHooks().isShopFinderAvailable()) {
+            boolean excluded = plugin.getHooks().isExcludedFromWtb(warp.getName());
+            String wtbLabel = excluded ? "&7Show in /wtb: OFF" : "&#48ab76Show in /wtb: ON";
+            buttons.add(ActionButton.builder(TextUtil.color(wtbLabel))
+                    .tooltip(TextUtil.color("&#48ab76Shop Finder (/wtb)\n&7Controls whether nearby chest shops can link to this warp in &f/wtb&7.\n&fCurrently: " + (excluded ? "&cExcluded" : "&#48ab76Included") + "\n\n&#7db597Click here &fto toggle!"))
+                    .width(154)
+                    .action(safeClick((res, aud) -> {
+                        if (aud instanceof Player p) {
+                            Bukkit.getScheduler().runTask(plugin, () -> {
+                                if (!ensureWarpStillExists(p, warp)) return;
+                                boolean nowExcluded = !plugin.getHooks().isExcludedFromWtb(warp.getName());
+                                plugin.getHooks().setExcludedFromWtb(warp.getName(), nowExcluded);
+                                openManageWarp(p, warp, "&#48ab76✓ Warp is now " + (nowExcluded ? "&cexcluded from" : "&#48ab76included in") + " &f/wtb searches.", true);
+                            });
+                        }
+                    }, cb))
+                    .build());
+        }
+
+        buttons.add(ActionButton.builder(TextUtil.color("&#7db597Warp Stats"))
+                .tooltip(TextUtil.color("&#48ab76Warp Statistics\n&7View visits, favourites, rating breakdown,\n&7stocked shops, and sponsor status.\n\n&#7db597Click here &fto view stats!"))
+                .width(154)
+                .action(safeClick((res, aud) -> {
+                    if (aud instanceof Player p) {
+                        Bukkit.getScheduler().runTask(plugin, () -> openWarpStatsDialog(p, warp));
+                    }
+                }, cb))
+                .build());
+
         if (plugin.getConfig().getBoolean("general.allow-warp-cost", false)) {
             buttons.add(ActionButton.builder(TextUtil.color("&#7db597Entry Fee: &f" + (warp.getCost() > 0 ? plugin.getHooks().formatMoney(warp.getCost()) : "Free")))
                     .tooltip(TextUtil.color("&#48ab76Teleport Entry Fee\n&7Charge visitors a fee paid to you.\n\n&#7db597Click here &fto change!"))
@@ -413,11 +458,11 @@ public class WarpDialogManager {
         List<DialogBody> bodies = new ArrayList<>();
         bodies.add(headerBody(TextUtil.makeGlowingIcon(Material.WRITABLE_BOOK), "&#48ab76Description: &#7db597" + warp.getName()));
         bodies.add(DialogBody.plainMessage(TextUtil.color(
-                "&7Supports color codes (&a&l, &#48ab76hex&7). Max &f" + maxVisible
+                "&7Supports color codes (&a&l, &#48ab76hex&7), emojis & :sprites:. Max &f" + maxVisible
                         + " &7visible chars (&f" + curVisible + "/" + maxVisible + "&7). Leave blank to clear."), 320));
 
         if (draft != null && !draft.isBlank()) {
-            bodies.add(DialogBody.plainMessage(TextUtil.color("&7Preview: &f" + draft), 320));
+            bodies.add(DialogBody.plainMessage(TextUtil.colorWithSprites("&7Preview: &f" + draft), 320));
         }
         if (status != null) {
             bodies.add(DialogBody.plainMessage(TextUtil.color(status), 320));
@@ -570,7 +615,7 @@ public class WarpDialogManager {
         List<DialogBody> bodies = new ArrayList<>();
         bodies.add(headerBody(TextUtil.makeGlowingIcon(Material.OAK_SIGN), "&#48ab76Search Player Warps"));
         bodies.add(DialogBody.plainMessage(TextUtil.color(
-                "&7Search by warp name, owner username, description, or category."), 310));
+                "&7Search by warp name, owner, description, or category (handles typos!)."), 310));
 
         TextDialogInput input = DialogInput.text("query", TextUtil.color("&#48ab76Search Term"))
                 .width(280)
@@ -1503,7 +1548,299 @@ public class WarpDialogManager {
     }
 
     // -------------------------------------------------------------------------
-    // 11. Delete Confirmation
+    // 11. Sort Picker, Jump-to-Page, Create Warp, and Warp Stats Dialogs
+    // -------------------------------------------------------------------------
+
+    public void openSortPickerDialog(Player player, WarpGuiHolder holder) {
+        List<DialogBody> bodies = new ArrayList<>();
+        bodies.add(headerBody(TextUtil.makeGlowingIcon(Material.HOPPER), "&#48ab76Choose Warp Sort"));
+        bodies.add(DialogBody.plainMessage(TextUtil.color(
+                "&7Your selection is saved automatically across all warp menus."), 310));
+
+        ClickCallback.Options cb = opts();
+        List<ActionButton> buttons = new ArrayList<>();
+        WarpSort current = holder.getSort();
+        for (WarpSort sort : WarpSort.values()) {
+            boolean active = (sort == current);
+            String label = active ? "&#48ab76✔ &f" + sort.getLabel() : "&#7db597" + sort.getLabel();
+            buttons.add(ActionButton.builder(TextUtil.color(label))
+                    .tooltip(TextUtil.color("&#48ab76" + sort.getLabel()
+                            + (active ? "\n&aCurrently active" : "\n\n&#7db597Click here &fto sort by " + sort.getLabel() + ".")))
+                    .width(154)
+                    .action(safeClick((res, aud) -> {
+                        if (aud instanceof Player p) {
+                            Bukkit.getScheduler().runTask(plugin, () -> {
+                                p.closeDialog();
+                                warps.setPlayerSort(p, sort);
+                                plugin.getGuiManager().reopenWithSort(p, holder, sort);
+                            });
+                        }
+                    }, cb))
+                    .build());
+        }
+
+        buttons.add(ActionButton.builder(TextUtil.color("&8« &#7db597Back to Warps"))
+                .tooltip(TextUtil.color("&#7db597Click here &fto return without changing sort."))
+                .width(154)
+                .action(safeClick((res, aud) -> {
+                    if (aud instanceof Player p) {
+                        Bukkit.getScheduler().runTask(plugin, () -> {
+                            p.closeDialog();
+                            plugin.getGuiManager().reopen(p, holder);
+                        });
+                    }
+                }, cb))
+                .build());
+
+        Dialog dialog = Dialog.create(b -> b.empty()
+                .base(DialogBase.builder(TextUtil.color("&8• &#48ab76Sort Warps &8•"))
+                        .canCloseWithEscape(true)
+                        .pause(false)
+                        .afterAction(DialogBase.DialogAfterAction.NONE)
+                        .body(bodies)
+                        .build())
+                .type(DialogType.multiAction(buttons, closeButton(), 2)));
+
+        show(player, dialog, false);
+    }
+
+    public void openJumpToPageDialog(Player player, WarpGuiHolder holder, String status) {
+        int totalPages = Math.max(1, holder.getTotalPages());
+        int currentPage = holder.getPage() + 1;
+
+        List<DialogBody> bodies = new ArrayList<>();
+        bodies.add(headerBody(TextUtil.makeGlowingIcon(Material.PAPER), "&#48ab76Jump to Page"));
+        bodies.add(DialogBody.plainMessage(TextUtil.color(
+                "&7Enter a page number between &#48ab761 &7and &#48ab76" + totalPages + "&7 (currently on &f" + currentPage + "&7)."), 310));
+        if (status != null) {
+            bodies.add(DialogBody.plainMessage(TextUtil.color(status), 310));
+        }
+
+        TextDialogInput input = DialogInput.text("page", TextUtil.color("&#48ab76Page Number (1–" + totalPages + ")"))
+                .width(220)
+                .maxLength(5)
+                .initial(String.valueOf(currentPage))
+                .build();
+
+        ClickCallback.Options cb = opts();
+        List<ActionButton> buttons = List.of(
+                ActionButton.builder(TextUtil.color("&#48ab76Jump to Page"))
+                        .tooltip(TextUtil.color("&#7db597Click here &fto open that page!"))
+                        .width(150)
+                        .action(safeClick((res, aud) -> {
+                            if (aud instanceof Player p) {
+                                String raw = res.getText("page");
+                                Bukkit.getScheduler().runTask(plugin, () -> {
+                                    int target;
+                                    try {
+                                        target = Integer.parseInt(raw == null ? "" : raw.trim());
+                                    } catch (NumberFormatException e) {
+                                        openJumpToPageDialog(p, holder, "&cPlease enter a valid number between 1 and " + totalPages + ".");
+                                        return;
+                                    }
+                                    if (target < 1 || target > totalPages) {
+                                        openJumpToPageDialog(p, holder, "&cPage must be between 1 and " + totalPages + ".");
+                                        return;
+                                    }
+                                    p.closeDialog();
+                                    plugin.getGuiManager().reopenWithPage(p, holder, target - 1);
+                                });
+                            }
+                        }, cb))
+                        .build(),
+                ActionButton.builder(TextUtil.color("&8« &#7db597Back to Warps"))
+                        .tooltip(TextUtil.color("&#7db597Click here &fto return to the warps menu."))
+                        .width(150)
+                        .action(safeClick((res, aud) -> {
+                            if (aud instanceof Player p) {
+                                Bukkit.getScheduler().runTask(plugin, () -> {
+                                    p.closeDialog();
+                                    plugin.getGuiManager().reopen(p, holder);
+                                });
+                            }
+                        }, cb))
+                        .build()
+        );
+
+        Dialog dialog = Dialog.create(b -> b.empty()
+                .base(DialogBase.builder(TextUtil.color("&8• &#48ab76Jump to Page &8•"))
+                        .canCloseWithEscape(true)
+                        .pause(false)
+                        .afterAction(DialogBase.DialogAfterAction.NONE)
+                        .body(bodies)
+                        .inputs(List.of(input))
+                        .build())
+                .type(DialogType.multiAction(buttons, closeButton(), 2)));
+
+        show(player, dialog, status != null);
+    }
+
+    public void openCreateWarpDialog(Player player, Runnable returnAction) {
+        if (returnAction != null) {
+            lastReturnAction.put(player.getUniqueId(), returnAction);
+        }
+        openCreateWarpDialog(player, "", WarpCategory.SHOPS, "", null);
+    }
+
+    public void openCreateWarpDialog(Player player, String draftName, WarpCategory draftCat, String draftDesc, String status) {
+        int owned = warps.getWarpsByOwner(player.getUniqueId()).size();
+        int limit = warps.getWarpLimit(player);
+        String limStr = limit == Integer.MAX_VALUE ? "∞" : String.valueOf(limit);
+        org.bukkit.Location loc = player.getLocation();
+
+        List<DialogBody> bodies = new ArrayList<>();
+        bodies.add(headerBody(TextUtil.makeGlowingIcon(Material.EMERALD), "&#48ab76Create Warp Here"));
+        bodies.add(DialogBody.plainMessage(TextUtil.color(
+                "&7Slots used: &#7db597" + owned + " &8/ &#7db597" + limStr
+                        + " &8• &7Here: &f" + TextUtil.prettyWorld(loc.getWorld().getName())
+                        + " &7(" + loc.getBlockX() + ", " + loc.getBlockY() + ", " + loc.getBlockZ() + ")"), 330));
+        if (status != null) {
+            bodies.add(DialogBody.plainMessage(TextUtil.color(status), 330));
+        }
+
+        WarpCategory selectedCat = draftCat != null ? draftCat : WarpCategory.SHOPS;
+        List<SingleOptionDialogInput.OptionEntry> catEntries = new ArrayList<>();
+        for (WarpCategory c : WarpCategory.values()) {
+            catEntries.add(SingleOptionDialogInput.OptionEntry.create(
+                    c.getId(), TextUtil.color("&#48ab76" + c.getDisplayName()), c == selectedCat));
+        }
+
+        List<DialogInput> inputs = List.of(
+                DialogInput.text("name", TextUtil.color("&#48ab76Warp Name"))
+                        .width(290)
+                        .maxLength(plugin.getConfig().getInt("general.max-name-length", 30))
+                        .initial(draftName != null ? draftName : "")
+                        .build(),
+                DialogInput.singleOption("category", TextUtil.color("&#48ab76Category"), catEntries)
+                        .width(290)
+                        .build(),
+                DialogInput.text("desc", TextUtil.color("&#7db597Description &7(optional — colors & :sprites: supported)"))
+                        .width(290)
+                        .maxLength(240)
+                        .initial(draftDesc != null ? draftDesc : "")
+                        .build()
+        );
+
+        ClickCallback.Options cb = opts();
+        List<ActionButton> buttons = List.of(
+                ActionButton.builder(TextUtil.color("&#48ab76Create Warp"))
+                        .tooltip(TextUtil.color("&#7db597Click here &fto create this warp at your location!"))
+                        .width(150)
+                        .action(safeClick((res, aud) -> {
+                            if (aud instanceof Player p) {
+                                String rawName = res.getText("name");
+                                String catId = res.getText("category");
+                                String rawDesc = res.getText("desc");
+                                WarpCategory chosen = WarpCategory.fromString(catId);
+                                Bukkit.getScheduler().runTask(plugin, () -> {
+                                    WarpManager.ActionResult r = warps.createWarp(p, rawName, chosen, rawDesc);
+                                    if (r.ok() && r.warp() != null) {
+                                        p.sendMessage(TextUtil.color(TextUtil.PREFIX + r.message()));
+                                        openManageWarp(p, r.warp(), "&#48ab76✓ Warp created in " + chosen.getDisplayName() + "!", true);
+                                    } else {
+                                        openCreateWarpDialog(p, rawName, chosen, rawDesc, "&c✖ " + r.message());
+                                    }
+                                });
+                            }
+                        }, cb))
+                        .build(),
+                ActionButton.builder(TextUtil.color("&8« &#7db597Back to Warps"))
+                        .tooltip(TextUtil.color("&#7db597Click here &fto return to the warps menu."))
+                        .width(150)
+                        .action(safeClick((res, aud) -> {
+                            if (aud instanceof Player p) {
+                                Bukkit.getScheduler().runTask(plugin, () -> runReturn(p));
+                            }
+                        }, cb))
+                        .build()
+        );
+
+        Dialog dialog = Dialog.create(b -> b.empty()
+                .base(DialogBase.builder(TextUtil.color("&8• &#48ab76Create Warp &8•"))
+                        .canCloseWithEscape(true)
+                        .pause(false)
+                        .afterAction(DialogBase.DialogAfterAction.NONE)
+                        .body(bodies)
+                        .inputs(inputs)
+                        .build())
+                .type(DialogType.multiAction(buttons, closeButton(), 2)));
+
+        show(player, dialog, status != null);
+    }
+
+    public void openWarpStatsDialog(Player player, PlayerWarp warp) {
+        if (!ensureWarpStillExists(player, warp)) return;
+
+        int[] starCounts = new int[6];
+        for (int s : warp.getRatings().values()) {
+            if (s >= 1 && s <= 5) starCounts[s]++;
+        }
+        int totalRatings = warp.getRatingCount();
+        int stocked = warps.getStockedShopCount(warp.getId());
+
+        StringBuilder ratingLines = new StringBuilder();
+        if (totalRatings == 0) {
+            ratingLines.append("&7No ratings yet.");
+        } else {
+            ratingLines.append(String.format(Locale.US, "&7Average: &e★ %.1f / 5.0 &7(%d ratings)\n", warp.getAverageRating(), totalRatings));
+            for (int s = 5; s >= 1; s--) {
+                int c = starCounts[s];
+                int pct = (int) Math.round((c * 100.0) / totalRatings);
+                int filledBars = Math.round((c * 10.0f) / totalRatings);
+                String bar = "&#48ab76" + "■".repeat(filledBars) + "&8" + "■".repeat(10 - filledBars);
+                ratingLines.append("&e").append(s).append("★ &8").append(bar)
+                        .append(" &f").append(c).append(" &7(").append(pct).append("%)");
+                if (s > 1) ratingLines.append("\n");
+            }
+        }
+
+        StringBuilder overview = new StringBuilder();
+        overview.append("&7Monthly Visits: &#7db597").append(String.format(Locale.US, "%,d", warp.getMonthlyVisits()))
+                .append("  &8•  &7Total Visits: &f").append(String.format(Locale.US, "%,d", warp.getVisits()))
+                .append("\n&7Favourites: &#48ab76").append(warp.getFavouriteCount())
+                .append("  &8•  &7Web Map Pin: ").append(warp.isHiddenOnMap() ? "&cHidden" : "&#48ab76Visible");
+        if (warp.getCategory() == WarpCategory.SHOPS || stocked > 0) {
+            overview.append("\n&7Stocked Shops Nearby: ").append(stocked > 0 ? "&#48ab76" + stocked : "&8None");
+        }
+        if (warp.isSponsorActive()) {
+            long remSec = Math.max(0L, (warp.getSponsorExpiresAt() - System.currentTimeMillis()) / 1000L);
+            overview.append("\n&e★ Sponsored Slot #").append(warp.getSponsorSlot())
+                    .append(" &7— expires in &#7db597").append(TextUtil.formatDuration(remSec));
+        }
+
+        List<DialogBody> bodies = List.of(
+                headerBody(warps.resolveBaseIcon(warp), "&#48ab76Warp Stats: &#7db597" + warp.getName()),
+                DialogBody.plainMessage(TextUtil.color(overview.toString()), 330),
+                DialogBody.plainMessage(TextUtil.color(ratingLines.toString()), 330)
+        );
+
+        ClickCallback.Options cb = opts();
+        List<ActionButton> buttons = List.of(
+                ActionButton.builder(TextUtil.color("&8« &#7db597Back to Manage"))
+                        .tooltip(TextUtil.color("&#7db597Click here &fto return to Manage Warp."))
+                        .width(160)
+                        .action(safeClick((res, aud) -> {
+                            if (aud instanceof Player p) {
+                                Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
+                            }
+                        }, cb))
+                        .build()
+        );
+
+        Dialog dialog = Dialog.create(b -> b.empty()
+                .base(DialogBase.builder(TextUtil.color("&8• &#48ab76Warp Statistics &8•"))
+                        .canCloseWithEscape(true)
+                        .pause(false)
+                        .afterAction(DialogBase.DialogAfterAction.NONE)
+                        .body(bodies)
+                        .build())
+                .type(DialogType.multiAction(buttons, closeButton(), 1)));
+
+        show(player, dialog, true);
+    }
+
+    // -------------------------------------------------------------------------
+    // 12. Delete Confirmation
     // -------------------------------------------------------------------------
 
     public void openDeleteConfirm(Player player, PlayerWarp warp) {

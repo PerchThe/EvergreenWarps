@@ -5,12 +5,16 @@ import ever.green.warps.api.EvergreenWarpsAPI;
 import ever.green.warps.api.events.EvergreenWarpCreateEvent;
 import ever.green.warps.api.events.EvergreenWarpRemoveEvent;
 import ever.green.warps.api.events.EvergreenWarpTeleportEvent;
+import ever.green.warps.api.events.EvergreenWarpUpdateEvent;
 import ever.green.warps.hooks.PluginHooks;
 import ever.green.warps.model.PlayerWarp;
 import ever.green.warps.model.WarpCategory;
 import ever.green.warps.model.WarpSort;
 import ever.green.warps.storage.WarpDatabase;
 import ever.green.warps.util.TextUtil;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -91,6 +95,7 @@ public class WarpManager implements EvergreenWarpsAPI {
     private final Map<String, Long> visitCooldowns = new ConcurrentHashMap<>();
     private final Map<String, Long> unsafeConfirms = new ConcurrentHashMap<>();
     private final Map<UUID, List<Integer>> recentHistoryCache = new ConcurrentHashMap<>();
+    private final Map<Integer, Integer> stockedShopCounts = new ConcurrentHashMap<>();
 
     // Daily 7-warp random spotlight (1:1 with live category.yml leaderboard)
     private volatile List<Integer> dailySpotlightIds = List.of();
@@ -506,7 +511,22 @@ public class WarpManager implements EvergreenWarpsAPI {
 
     // ---- Warp lifecycle ----
 
+    public int getStockedShopCount(int warpId) {
+        return stockedShopCounts.getOrDefault(warpId, 0);
+    }
+
+    public void refreshStockedShopsNow() {
+        if (!plugin.isEnabled()) return;
+        Map<Integer, Integer> fresh = hooks.computeStockedShopCounts(new ArrayList<>(byId.values()));
+        stockedShopCounts.keySet().retainAll(fresh.keySet());
+        stockedShopCounts.putAll(fresh);
+    }
+
     public ActionResult createWarp(Player player, String rawName) {
+        return createWarp(player, rawName, WarpCategory.OTHERS, null);
+    }
+
+    public ActionResult createWarp(Player player, String rawName, WarpCategory category, String description) {
         int limit = getWarpLimit(player);
         if (limit <= 0) {
             return ActionResult.error("You need &#48ab76Cassia &frank or higher to create player warps.");
@@ -553,11 +573,22 @@ public class WarpManager implements EvergreenWarpsAPI {
             }
         }
 
+        String cleanDesc = null;
+        if (description != null && !description.isBlank()) {
+            String trimmedDesc = description.trim();
+            int maxVisible = plugin.getConfig().getInt("general.max-description-length", 50);
+            int visibleLen = TextUtil.stripColors(trimmedDesc).length();
+            if (visibleLen > maxVisible) {
+                return ActionResult.error("Description is too long (" + visibleLen + "/" + maxVisible + " visible characters).");
+            }
+            cleanDesc = trimmedDesc.length() > 240 ? trimmedDesc.substring(0, 240) : trimmedDesc;
+        }
+
         PlayerWarp warp = new PlayerWarp(
                 0, name, player.getUniqueId(), player.getName(),
                 loc.getWorld().getName(), loc.getX(), loc.getY(), loc.getZ(),
                 loc.getYaw(), loc.getPitch(),
-                null, WarpCategory.OTHERS, null, null, null,
+                cleanDesc, category != null ? category : WarpCategory.OTHERS, null, null, null,
                 0.0, false, false, null, 0, 0, System.currentTimeMillis()
         );
 
@@ -760,7 +791,22 @@ public class WarpManager implements EvergreenWarpsAPI {
     public void setLocked(PlayerWarp warp, boolean locked) {
         warp.setLocked(locked);
         saveWarpAsync(warp);
+        fireWarpUpdate(warp);
         scheduleMapRefresh();
+    }
+
+    public void setHiddenOnMap(PlayerWarp warp, boolean hidden) {
+        warp.setHiddenOnMap(hidden);
+        saveWarpAsync(warp);
+        fireWarpUpdate(warp);
+        scheduleMapRefresh();
+    }
+
+    private void fireWarpUpdate(PlayerWarp warp) {
+        if (!plugin.isEnabled() || warp == null) return;
+        Runnable call = () -> Bukkit.getPluginManager().callEvent(new EvergreenWarpUpdateEvent(warp));
+        if (Bukkit.isPrimaryThread()) call.run();
+        else Bukkit.getScheduler().runTask(plugin, call);
     }
 
     public void setWhitelistEnabled(PlayerWarp warp, boolean enabled) {
@@ -959,6 +1005,7 @@ public class WarpManager implements EvergreenWarpsAPI {
 
         warp.setSponsor(slot, now, expires, cleanMsg);
         saveWarpAsync(warp);
+        fireWarpUpdate(warp);
 
         long cdSec = plugin.getConfig().getLong("sponsors.player-cooldown-seconds", 601200L);
         if (cdSec > 0 && !isSponsorAdmin(player)) {
@@ -1002,6 +1049,7 @@ public class WarpManager implements EvergreenWarpsAPI {
         int slot = warp.getSponsorSlot();
         warp.clearSponsor();
         saveWarpAsync(warp);
+        fireWarpUpdate(warp);
         return ActionResult.success("Removed sponsor slot &#7db597#" + slot + " &ffrom &#48ab76" + warp.getName() + " &7(no refund)&f.", warp);
     }
 
@@ -1037,8 +1085,66 @@ public class WarpManager implements EvergreenWarpsAPI {
             if (w.getSponsorSlot() > 0 && w.getSponsorExpiresAt() <= now) {
                 w.clearSponsor();
                 saveWarpAsync(w);
+                fireWarpUpdate(w);
+                Player onlineOwner = Bukkit.getPlayer(w.getOwnerUuid());
+                if (onlineOwner != null && onlineOwner.isOnline()) {
+                    sendSponsorEndedMessage(onlineOwner, w.getName());
+                } else {
+                    UUID ownerUuid = w.getOwnerUuid();
+                    String ownerName = w.getOwnerName();
+                    String warpName = w.getName();
+                    runAsync(() -> {
+                        try { database.savePendingExpiredSponsor(ownerUuid, ownerName, warpName); } catch (SQLException ignored) {}
+                    });
+                }
             }
         }
+    }
+
+    public void sendSponsorLoginNudge(Player player) {
+        if (player == null || !player.isOnline()) return;
+        UUID uuid = player.getUniqueId();
+
+        // 1. Warn if any active sponsored warp has < 24 hours left
+        long now = System.currentTimeMillis();
+        long dayMs = 86_400_000L;
+        for (PlayerWarp w : byId.values()) {
+            if (w.isOwner(uuid) && w.isSponsorActive()) {
+                long remMs = w.getSponsorExpiresAt() - now;
+                if (remMs > 0 && remMs <= dayMs) {
+                    String remStr = TextUtil.formatDuration(remMs / 1000L);
+                    Component msg = TextUtil.color("&8» &fYour sponsored warp &#48ab76" + w.getName()
+                                    + " &7(Slot #" + w.getSponsorSlot() + ") &fexpires in &#7db597" + remStr + "&f!")
+                            .hoverEvent(HoverEvent.showText(TextUtil.color("&#48ab76Sponsored Warp\n\n&#7db597Click here &fto manage &#48ab76" + w.getName() + "&f.")))
+                            .clickEvent(ClickEvent.runCommand("/" + plugin.getBaseCommand() + " manage " + w.getName()));
+                    player.sendMessage(msg);
+                }
+            }
+        }
+
+        // 2. One-time notice if their sponsor expired while they were offline
+        runAsync(() -> {
+            try {
+                String expiredWarpName = database.consumePendingExpiredSponsor(uuid);
+                if (expiredWarpName != null && !expiredWarpName.isBlank() && plugin.isEnabled()) {
+                    Bukkit.getScheduler().runTask(plugin, () -> {
+                        Player online = Bukkit.getPlayer(uuid);
+                        if (online != null && online.isOnline()) {
+                            sendSponsorEndedMessage(online, expiredWarpName);
+                        }
+                    });
+                }
+            } catch (SQLException ignored) {}
+        });
+    }
+
+    private void sendSponsorEndedMessage(Player player, String warpName) {
+        String base = "/" + plugin.getBaseCommand();
+        Component msg = TextUtil.color("&8» &fYour 7-day sponsor for &#48ab76" + warpName
+                        + " &fhas ended! Use &#7db597" + base + " &fto sponsor again.")
+                .hoverEvent(HoverEvent.showText(TextUtil.color("&#48ab76Player Warps\n\n&#7db597Click here &fto open " + base + ".")))
+                .clickEvent(ClickEvent.runCommand(base));
+        player.sendMessage(msg);
     }
 
     // ---- Teleportation (with 1:1 Unsafe Double-Click Confirmation) ----
@@ -1312,44 +1418,211 @@ public class WarpManager implements EvergreenWarpsAPI {
         String q = (searchQuery == null || searchQuery.isBlank()) ? null : searchQuery.trim().toLowerCase(Locale.ROOT);
         boolean hideLocked = onlyOwner == null && plugin.getConfig().getBoolean("general.hide-locked-warps", true);
 
+        Map<Integer, Integer> searchScores = (q != null) ? new HashMap<>() : null;
         List<PlayerWarp> out = new ArrayList<>();
         for (PlayerWarp w : byId.values()) {
             if (hideLocked && w.isLocked()) continue;
             if (category != null && w.getCategory() != category) continue;
             if (onlyOwner != null && !w.isOwner(onlyOwner)) continue;
             if (onlyFavouritedBy != null && !w.isFavouritedBy(onlyFavouritedBy)) continue;
-            if (q != null && !matchesSearch(w, q)) continue;
+            if (q != null) {
+                int score = scoreSearchMatch(w, q);
+                if (score <= 0) continue;
+                searchScores.put(w.getId(), score);
+            }
             out.add(w);
         }
 
         WarpSort effective = sort != null ? sort : WarpSort.MONTHLY_VISITS;
-        switch (effective) {
-            case MONTHLY_VISITS -> out.sort(Comparator.comparingInt(PlayerWarp::getMonthlyVisits).reversed()
+        Comparator<PlayerWarp> sortCmp = switch (effective) {
+            case MONTHLY_VISITS -> Comparator.comparingInt(PlayerWarp::getMonthlyVisits).reversed()
                     .thenComparingInt(PlayerWarp::getVisits).reversed()
-                    .thenComparing(PlayerWarp::getName, String.CASE_INSENSITIVE_ORDER));
-            case VISITS -> out.sort(Comparator.comparingInt(PlayerWarp::getVisits).reversed()
-                    .thenComparing(PlayerWarp::getName, String.CASE_INSENSITIVE_ORDER));
-            case RATING -> out.sort(Comparator.comparingDouble(PlayerWarp::getAverageRating).reversed()
+                    .thenComparing(PlayerWarp::getName, String.CASE_INSENSITIVE_ORDER);
+            case VISITS -> Comparator.comparingInt(PlayerWarp::getVisits).reversed()
+                    .thenComparing(PlayerWarp::getName, String.CASE_INSENSITIVE_ORDER);
+            case MOST_STOCKED -> Comparator.comparingInt((PlayerWarp w) -> getStockedShopCount(w.getId())).reversed()
+                    .thenComparingInt(PlayerWarp::getMonthlyVisits).reversed()
+                    .thenComparing(PlayerWarp::getName, String.CASE_INSENSITIVE_ORDER);
+            case RATING -> Comparator.comparingDouble(PlayerWarp::getAverageRating).reversed()
                     .thenComparingInt(PlayerWarp::getRatingCount).reversed()
-                    .thenComparingInt(PlayerWarp::getVisits).reversed());
-            case FAVOURITES -> out.sort(Comparator.comparingInt(PlayerWarp::getFavouriteCount).reversed()
-                    .thenComparingInt(PlayerWarp::getVisits).reversed());
-            case NEWEST -> out.sort(Comparator.comparingLong(PlayerWarp::getCreatedAt).reversed());
-            case OLDEST -> out.sort(Comparator.comparingLong(PlayerWarp::getCreatedAt));
-            case ALPHABETICAL -> out.sort(Comparator.comparing(PlayerWarp::getName, String.CASE_INSENSITIVE_ORDER));
-            case RANDOM -> Collections.shuffle(out);
+                    .thenComparingInt(PlayerWarp::getVisits).reversed();
+            case FAVOURITES -> Comparator.comparingInt(PlayerWarp::getFavouriteCount).reversed()
+                    .thenComparingInt(PlayerWarp::getVisits).reversed();
+            case NEWEST -> Comparator.comparingLong(PlayerWarp::getCreatedAt).reversed();
+            case OLDEST -> Comparator.comparingLong(PlayerWarp::getCreatedAt);
+            case ALPHABETICAL -> Comparator.comparing(PlayerWarp::getName, String.CASE_INSENSITIVE_ORDER);
+            case RANDOM -> null;
+        };
+
+        if (searchScores != null) {
+            Comparator<PlayerWarp> scoreCmp = Comparator.comparingInt((PlayerWarp w) -> searchScores.getOrDefault(w.getId(), 0)).reversed();
+            out.sort(sortCmp != null ? scoreCmp.thenComparing(sortCmp) : scoreCmp);
+        } else if (sortCmp != null) {
+            out.sort(sortCmp);
+        } else {
+            Collections.shuffle(out);
         }
         return out;
     }
 
-    private static boolean matchesSearch(PlayerWarp w, String q) {
-        if (w.getName().toLowerCase(Locale.ROOT).contains(q)) return true;
-        if (w.getOwnerName().toLowerCase(Locale.ROOT).contains(q)) return true;
-        if (w.getCategory().getDisplayName().toLowerCase(Locale.ROOT).contains(q)) return true;
-        if (w.getDescription() != null && TextUtil.stripColors(w.getDescription()).toLowerCase(Locale.ROOT).contains(q)) {
-            return true;
+    /**
+     * Multi-word + fuzzy typo-tolerant search scoring:
+     * Exact/prefix/substring matches always outrank fuzzy Levenshtein matches.
+     */
+    private static int scoreSearchMatch(PlayerWarp w, String q) {
+        String name = w.getName().toLowerCase(Locale.ROOT);
+        String owner = w.getOwnerName().toLowerCase(Locale.ROOT);
+        String cat = w.getCategory().getDisplayName().toLowerCase(Locale.ROOT);
+        String desc = w.getDescription() != null
+                ? TextUtil.stripColors(w.getDescription()).toLowerCase(Locale.ROOT)
+                : "";
+
+        if (name.equals(q)) return 100;
+        if (name.startsWith(q)) return 90;
+        if (owner.equals(q)) return 85;
+        if (name.contains(q)) return 80;
+        if (owner.startsWith(q)) return 75;
+        if (owner.contains(q)) return 70;
+        if (desc.contains(q)) return 60;
+        if (cat.contains(q)) return 55;
+
+        // Multi-word AND matching (with per-token typo tolerance for words >= 4 chars)
+        String[] tokens = q.split("\\s+");
+        if (tokens.length > 1) {
+            String combined = name + " " + owner + " " + cat + " " + desc;
+            String[] words = combined.split("[^a-z0-9]+");
+            int matched = 0;
+            for (String tok : tokens) {
+                if (tok.isEmpty()) continue;
+                if (combined.contains(tok) || matchesFuzzyWord(words, tok)) {
+                    matched++;
+                }
+            }
+            if (matched == tokens.length) return 50;
+        }
+
+        // Single-term fuzzy typo match on warp name, owner, or description words
+        if (q.length() >= 4) {
+            int maxDist = q.length() >= 7 ? 2 : 1;
+            if (damerauLevenshtein(name, q, maxDist) <= maxDist) return 40;
+            if (damerauLevenshtein(owner, q, maxDist) <= maxDist) return 35;
+            if (!desc.isEmpty() && matchesFuzzyWord(desc.split("[^a-z0-9]+"), q)) return 25;
+        }
+        return 0;
+    }
+
+    private static boolean matchesFuzzyWord(String[] words, String token) {
+        if (token.length() < 4) return false;
+        int maxDist = token.length() >= 7 ? 2 : 1;
+        for (String word : words) {
+            if (word.length() < 3) continue;
+            if (Math.abs(word.length() - token.length()) > maxDist) continue;
+            if (damerauLevenshtein(word, token, maxDist) <= maxDist) return true;
         }
         return false;
+    }
+
+    private static int damerauLevenshtein(String a, String b, int limit) {
+        int lenA = a.length();
+        int lenB = b.length();
+        if (Math.abs(lenA - lenB) > limit) return limit + 1;
+        int[][] dp = new int[lenA + 1][lenB + 1];
+        for (int i = 0; i <= lenA; i++) dp[i][0] = i;
+        for (int j = 0; j <= lenB; j++) dp[0][j] = j;
+        for (int i = 1; i <= lenA; i++) {
+            int rowMin = limit + 1;
+            char ca = a.charAt(i - 1);
+            for (int j = 1; j <= lenB; j++) {
+                char cb = b.charAt(j - 1);
+                int cost = (ca == cb) ? 0 : 1;
+                int v = Math.min(Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1), dp[i - 1][j - 1] + cost);
+                if (i > 1 && j > 1 && ca == b.charAt(j - 2) && a.charAt(i - 2) == cb) {
+                    v = Math.min(v, dp[i - 2][j - 2] + 1);
+                }
+                dp[i][j] = v;
+                if (v < rowMin) rowMin = v;
+            }
+            if (rowMin > limit) return limit + 1;
+        }
+        return dp[lenA][lenB];
+    }
+
+    // ---- Admin Read-Only Warp Audit (/w admin audit [days]) ----
+
+    public void runAdminAudit(CommandSender sender, int inactiveDays) {
+        int safeDays = Math.max(1, Math.min(3650, inactiveDays));
+        long now = System.currentTimeMillis();
+        long cutoff = now - (safeDays * 86_400_000L);
+
+        List<PlayerWarp> missingWorlds = new ArrayList<>();
+        List<PlayerWarp> unsafeLoaded = new ArrayList<>();
+        List<PlayerWarp> inactiveOwners = new ArrayList<>();
+        List<PlayerWarp> oldZeroVisits = new ArrayList<>();
+
+        Map<UUID, Long> lastSeenCache = new HashMap<>();
+        for (PlayerWarp w : byId.values()) {
+            org.bukkit.World world = Bukkit.getWorld(w.getWorld());
+            if (world == null) {
+                missingWorlds.add(w);
+            } else {
+                if (w.getY() < world.getMinHeight() + 1) {
+                    unsafeLoaded.add(w);
+                } else {
+                    int cx = ((int) Math.floor(w.getX())) >> 4;
+                    int cz = ((int) Math.floor(w.getZ())) >> 4;
+                    if (world.isChunkLoaded(cx, cz) && !isLocationSafe(w)) {
+                        unsafeLoaded.add(w);
+                    }
+                }
+            }
+
+            long lastSeen = lastSeenCache.computeIfAbsent(w.getOwnerUuid(), u -> {
+                Player online = Bukkit.getPlayer(u);
+                if (online != null && online.isOnline()) return now;
+                OfflinePlayer op = Bukkit.getOfflinePlayer(u);
+                return op.getLastSeen();
+            });
+            if (lastSeen > 0 && lastSeen < cutoff) {
+                inactiveOwners.add(w);
+            }
+            if (w.getVisits() == 0 && w.getCreatedAt() > 0 && w.getCreatedAt() < cutoff) {
+                oldZeroVisits.add(w);
+            }
+        }
+
+        String base = "/" + plugin.getBaseCommand();
+        sender.sendMessage(TextUtil.color("&8• &#48ab76EvergreenWarps Audit &8(&f" + byId.size() + " warps, >" + safeDays + "d inactive&8) •"));
+        sender.sendMessage(TextUtil.color("&7• Missing/unloaded worlds: " + (missingWorlds.isEmpty() ? "&#48ab760" : "&c" + missingWorlds.size())));
+        sender.sendMessage(TextUtil.color("&7• Unsafe (loaded/void): " + (unsafeLoaded.isEmpty() ? "&#48ab760" : "&e" + unsafeLoaded.size())));
+        sender.sendMessage(TextUtil.color("&7• Inactive owners (>" + safeDays + "d): &#7db597" + inactiveOwners.size()));
+        sender.sendMessage(TextUtil.color("&7• Old 0-visit warps (>" + safeDays + "d): &#7db597" + oldZeroVisits.size()));
+        sender.sendMessage(TextUtil.color("&7• Hidden from web map: &#7db597" + byId.values().stream().filter(PlayerWarp::isHiddenOnMap).count()));
+
+        sendAuditSample(sender, "Missing world", missingWorlds, base);
+        sendAuditSample(sender, "Unsafe", unsafeLoaded, base);
+        inactiveOwners.sort(Comparator.comparingLong(w -> lastSeenCache.getOrDefault(w.getOwnerUuid(), 0L)));
+        sendAuditSample(sender, "Oldest inactive", inactiveOwners, base);
+    }
+
+    private void sendAuditSample(CommandSender sender, String label, List<PlayerWarp> list, String base) {
+        if (list.isEmpty()) return;
+        Component line = TextUtil.color("&7  " + label + " samples: ");
+        int shown = Math.min(6, list.size());
+        for (int i = 0; i < shown; i++) {
+            PlayerWarp w = list.get(i);
+            if (i > 0) line = line.append(TextUtil.color("&8, "));
+            line = line.append(TextUtil.color("&#7db597" + w.getName())
+                    .hoverEvent(HoverEvent.showText(TextUtil.color("&#48ab76" + w.getName()
+                            + "\n&7Owner: &f" + w.getOwnerName()
+                            + "\n&7World: &f" + w.getWorld()
+                            + "\n&7Visits: &f" + w.getVisits()
+                            + "\n\n&#7db597Click here &fto inspect (/w info)")))
+                    .clickEvent(ClickEvent.runCommand(base + " info " + w.getName())));
+        }
+        if (list.size() > shown) {
+            line = line.append(TextUtil.color(" &8(+" + (list.size() - shown) + " more)"));
+        }
+        sender.sendMessage(line);
     }
 
     public ItemStack resolveBaseIcon(PlayerWarp warp) {

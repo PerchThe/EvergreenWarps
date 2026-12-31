@@ -31,6 +31,7 @@ public class PlayerWarp {
     private double cost;
     private boolean locked;
     private boolean whitelistEnabled;
+    private boolean hiddenOnMap;
     private String password;
     private int visits;
     private int monthlyVisits;
@@ -156,6 +157,9 @@ public class PlayerWarp {
 
     public boolean isWhitelistEnabled() { return whitelistEnabled; }
     public void setWhitelistEnabled(boolean whitelistEnabled) { this.whitelistEnabled = whitelistEnabled; }
+
+    public boolean isHiddenOnMap() { return hiddenOnMap; }
+    public void setHiddenOnMap(boolean hiddenOnMap) { this.hiddenOnMap = hiddenOnMap; }
 
     public String getPassword() { return password; }
     public void setPassword(String password) { this.password = (password == null || password.isBlank()) ? null : password; }
