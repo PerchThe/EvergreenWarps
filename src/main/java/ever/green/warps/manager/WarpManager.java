@@ -102,6 +102,8 @@ public class WarpManager implements EvergreenWarpsAPI {
     private final Map<UUID, CachedSkinTexture> skinTextureCache = new ConcurrentHashMap<>();
     private final Set<UUID> pendingTeleports = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Long> fallImmunityUntil = new ConcurrentHashMap<>();
+    private record TicketKey(UUID worldId, int cx, int cz) {}
+    private final Map<TicketKey, Integer> activeChunkTickets = new HashMap<>();
     private volatile boolean shuttingDown = false;
     private volatile boolean skullsDirty = false;
     private volatile long lastSkullsSaveAt = 0L;
@@ -136,6 +138,7 @@ public class WarpManager implements EvergreenWarpsAPI {
         }
         pendingTeleports.clear();
         fallImmunityUntil.clear();
+        releaseAllChunkTickets();
         dbExecutor.shutdown();
         try {
             if (!dbExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
@@ -1347,35 +1350,113 @@ public class WarpManager implements EvergreenWarpsAPI {
             return false;
         }
 
-        // Preload the full 3x3 chunk neighborhood asynchronously (0ms main-thread stall)
-        // so destination floor/adjacent wall chunks are ready before teleporting (prevents ground-clipping!)
+        // Preload the surrounding chunk neighborhood asynchronously (default 7x7 = radius 3)
+        // with urgent I/O priority + temporary chunk tickets so the entire warp area is loaded
+        // cleanly before teleporting (zero half-loaded void walls, 0ms wait if already loaded!).
         org.bukkit.World world = rawTarget.getWorld();
         int centerCx = rawTarget.getBlockX() >> 4;
         int centerCz = rawTarget.getBlockZ() >> 4;
-        List<java.util.concurrent.CompletableFuture<org.bukkit.Chunk>> chunkFutures = new ArrayList<>(9);
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dz = -1; dz <= 1; dz++) {
-                chunkFutures.add(world.getChunkAtAsync(centerCx + dx, centerCz + dz));
+        int radius = Math.clamp(plugin.getConfig().getInt("general.preload-chunk-radius", 3), 1, 5);
+
+        List<int[]> coords = new ArrayList<>((radius * 2 + 1) * (radius * 2 + 1));
+        boolean allAlreadyLoaded = true;
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dz = -radius; dz <= radius; dz++) {
+                int cx = centerCx + dx;
+                int cz = centerCz + dz;
+                coords.add(new int[]{cx, cz, (Math.abs(dx) <= 1 && Math.abs(dz) <= 1) ? 1 : 0});
+                if (!world.isChunkLoaded(cx, cz)) {
+                    allAlreadyLoaded = false;
+                }
             }
         }
-        java.util.concurrent.CompletableFuture.allOf(chunkFutures.toArray(new java.util.concurrent.CompletableFuture[0]))
-                .whenComplete((ignored, err) -> {
-                    if (shuttingDown || !plugin.isEnabled()) {
-                        pendingTeleports.remove(player.getUniqueId());
-                        return;
-                    }
-                    Bukkit.getScheduler().runTask(plugin, () -> {
-                        if (err != null) {
-                            pendingTeleports.remove(player.getUniqueId());
-                            return;
-                        }
-                        completeTeleport(player, warp, rawTarget, bypass, tpCdSec);
-                    });
-                });
+
+        if (allAlreadyLoaded) {
+            completeTeleport(player, warp, rawTarget, bypass, tpCdSec, false);
+            return true;
+        }
+
+        player.sendActionBar(TextUtil.color("&#48ab76✦ &fLoading &#7db597" + warp.getName() + "&f..."));
+
+        List<TicketKey> heldTickets = new ArrayList<>(coords.size());
+        List<java.util.concurrent.CompletableFuture<org.bukkit.Chunk>> chunkFutures = new ArrayList<>(coords.size());
+        for (int[] c : coords) {
+            int cx = c[0];
+            int cz = c[1];
+            boolean generate = c[2] == 1;
+            TicketKey key = acquireChunkTicket(world, cx, cz);
+            if (key != null) {
+                heldTickets.add(key);
+            }
+            if (!world.isChunkLoaded(cx, cz)) {
+                chunkFutures.add(world.getChunkAtAsync(cx, cz, generate, true)
+                        .exceptionally(ex -> null));
+            }
+        }
+
+        java.util.concurrent.CompletableFuture<Void> allLoaded = java.util.concurrent.CompletableFuture
+                .allOf(chunkFutures.toArray(new java.util.concurrent.CompletableFuture[0]))
+                .orTimeout(3L, TimeUnit.SECONDS);
+
+        allLoaded.whenComplete((ignored, err) -> {
+            if (shuttingDown || !plugin.isEnabled()) {
+                pendingTeleports.remove(player.getUniqueId());
+                return;
+            }
+            // Wait 1 tick after async chunk load finishes so blocks/entities settle cleanly
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (!heldTickets.isEmpty()) {
+                    Bukkit.getScheduler().runTaskLater(plugin, () -> releaseChunkTickets(heldTickets), 60L);
+                }
+                completeTeleport(player, warp, rawTarget, bypass, tpCdSec, true);
+            }, 1L);
+        });
         return true;
     }
 
-    private void completeTeleport(Player player, PlayerWarp warp, Location rawTarget, boolean bypass, long tpCdSec) {
+    private TicketKey acquireChunkTicket(org.bukkit.World world, int cx, int cz) {
+        TicketKey key = new TicketKey(world.getUID(), cx, cz);
+        synchronized (activeChunkTickets) {
+            int prev = activeChunkTickets.getOrDefault(key, 0);
+            activeChunkTickets.put(key, prev + 1);
+            if (prev == 0) {
+                world.addPluginChunkTicket(cx, cz, plugin);
+            }
+        }
+        return key;
+    }
+
+    private void releaseChunkTickets(List<TicketKey> keys) {
+        if (keys == null || keys.isEmpty()) return;
+        synchronized (activeChunkTickets) {
+            for (TicketKey key : keys) {
+                Integer cur = activeChunkTickets.get(key);
+                if (cur == null) continue;
+                if (cur <= 1) {
+                    activeChunkTickets.remove(key);
+                    org.bukkit.World w = Bukkit.getWorld(key.worldId());
+                    if (w != null) {
+                        w.removePluginChunkTicket(key.cx(), key.cz(), plugin);
+                    }
+                } else {
+                    activeChunkTickets.put(key, cur - 1);
+                }
+            }
+        }
+    }
+
+    private void releaseAllChunkTickets() {
+        synchronized (activeChunkTickets) {
+            activeChunkTickets.clear();
+        }
+        for (org.bukkit.World w : Bukkit.getWorlds()) {
+            try {
+                w.removePluginChunkTickets(plugin);
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private void completeTeleport(Player player, PlayerWarp warp, Location rawTarget, boolean bypass, long tpCdSec, boolean clearActionBar) {
         UUID uuid = player.getUniqueId();
         if (!player.isOnline()) {
             pendingTeleports.remove(uuid);
@@ -1459,6 +1540,9 @@ public class WarpManager implements EvergreenWarpsAPI {
                 if (!player.isOnline()) return;
                 player.setFallDistance(0f);
                 player.setVelocity(new org.bukkit.util.Vector(0, 0, 0));
+                if (clearActionBar) {
+                    player.sendActionBar(net.kyori.adventure.text.Component.empty());
+                }
 
                 player.sendMessage(TextUtil.color(TextUtil.PREFIX + "Successfully teleported to &#48ab76" + warp.getName() + "&f!"));
 

@@ -20,6 +20,7 @@ general:
   require-griefprevention-trust: true
   safe-teleport-check: true
   unsafe-confirm-seconds: 5
+  preload-chunk-radius: 3
   near-default-radius: 100
   disabled-create-worlds:
     - world_nether
