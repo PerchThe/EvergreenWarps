@@ -96,6 +96,8 @@ public class WarpManager implements EvergreenWarpsAPI {
     private final Map<String, Long> unsafeConfirms = new ConcurrentHashMap<>();
     private final Map<UUID, List<Integer>> recentHistoryCache = new ConcurrentHashMap<>();
     private final Map<Integer, Integer> stockedShopCounts = new ConcurrentHashMap<>();
+    private record CachedSkinTexture(String value, String signature) {}
+    private final Map<UUID, CachedSkinTexture> skinTextureCache = new ConcurrentHashMap<>();
 
     // Daily 7-warp random spotlight (1:1 with live category.yml leaderboard)
     private volatile List<Integer> dailySpotlightIds = List.of();
@@ -161,9 +163,65 @@ public class WarpManager implements EvergreenWarpsAPI {
         recentHistoryCache.clear();
 
         expireFinishedSponsors();
+        loadSkinTextureCache();
         loadDailySpotlightMeta();
         refreshDailySpotlight(false);
         checkMonthlyVisitsPurge();
+    }
+
+    private void loadSkinTextureCache() {
+        java.io.File[] candidates = new java.io.File[] {
+                new java.io.File(plugin.getDataFolder().getParentFile(), "PlayerWarps/data/skulls.yml"),
+                new java.io.File(plugin.getDataFolder(), "skulls.yml")
+        };
+        for (java.io.File file : candidates) {
+            if (!file.isFile()) continue;
+            try {
+                org.bukkit.configuration.file.YamlConfiguration yml = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(file);
+                ConfigurationSection skullsSec = yml.getConfigurationSection("skulls");
+                if (skullsSec == null) continue;
+                for (String key : skullsSec.getKeys(false)) {
+                    try {
+                        UUID uuid = UUID.fromString(key);
+                        String val = skullsSec.getString(key + ".value");
+                        String sig = skullsSec.getString(key + ".signature");
+                        if (val != null && !val.isBlank()) {
+                            skinTextureCache.put(uuid, new CachedSkinTexture(val, sig));
+                        }
+                    } catch (IllegalArgumentException ignored) {}
+                }
+            } catch (Throwable t) {
+                plugin.getLogger().warning("Could not load skin cache from " + file.getName() + ": " + t.getMessage());
+            }
+        }
+        for (Player online : Bukkit.getOnlinePlayers()) {
+            cachePlayerSkin(online);
+        }
+    }
+
+    public void cachePlayerSkin(Player player) {
+        if (player == null) return;
+        try {
+            com.destroystokyo.paper.profile.PlayerProfile profile = player.getPlayerProfile();
+            for (com.destroystokyo.paper.profile.ProfileProperty prop : profile.getProperties()) {
+                if ("textures".equals(prop.getName()) && prop.getValue() != null && !prop.getValue().isBlank()) {
+                    CachedSkinTexture prev = skinTextureCache.put(
+                            player.getUniqueId(),
+                            new CachedSkinTexture(prop.getValue(), prop.getSignature()));
+                    if (prev == null || !prop.getValue().equals(prev.value())) {
+                        for (PlayerWarp w : byId.values()) {
+                            if (w.isOwner(player.getUniqueId())
+                                    && w.getIconBytes() == null
+                                    && w.getLegacyIconBase64() == null
+                                    && w.getIconMaterial() == null) {
+                                w.setCachedBaseIcon(null);
+                            }
+                        }
+                    }
+                    break;
+                }
+            }
+        } catch (Throwable ignored) {}
     }
 
     // ---- EvergreenWarpsAPI implementation ----
@@ -1643,12 +1701,24 @@ public class WarpManager implements EvergreenWarpsAPI {
         if (resolved == null) {
             ItemStack head = new ItemStack(Material.PLAYER_HEAD);
             if (head.getItemMeta() instanceof SkullMeta skull) {
-                try {
-                    skull.setPlayerProfile(Bukkit.createProfile(warp.getOwnerUuid(), warp.getOwnerName()));
-                } catch (Throwable t) {
-                    skull.setOwningPlayer(Bukkit.getOfflinePlayer(warp.getOwnerUuid()));
+                CachedSkinTexture tex = skinTextureCache.get(warp.getOwnerUuid());
+                if (tex == null) {
+                    Player onlineOwner = Bukkit.getPlayer(warp.getOwnerUuid());
+                    if (onlineOwner != null) {
+                        cachePlayerSkin(onlineOwner);
+                        tex = skinTextureCache.get(warp.getOwnerUuid());
+                    }
                 }
-                head.setItemMeta(skull);
+                if (tex != null && tex.value() != null && !tex.value().isBlank()) {
+                    try {
+                        com.destroystokyo.paper.profile.PlayerProfile profile =
+                                Bukkit.createProfile(warp.getOwnerUuid(), warp.getOwnerName());
+                        profile.setProperty(new com.destroystokyo.paper.profile.ProfileProperty(
+                                "textures", tex.value(), tex.signature()));
+                        skull.setPlayerProfile(profile);
+                    } catch (Throwable ignored) {}
+                    head.setItemMeta(skull);
+                }
             }
             resolved = head;
         }

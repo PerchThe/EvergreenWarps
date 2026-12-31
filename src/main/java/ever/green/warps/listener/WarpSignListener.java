@@ -44,6 +44,7 @@ public class WarpSignListener implements Listener {
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
         warps.updateOwnerNameIfOnline(player);
+        warps.cachePlayerSkin(player);
         // Gentle sponsor expiry / recently-expired nudge 7s after join (sits neatly below MOTD)
         java.util.UUID uuid = player.getUniqueId();
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
