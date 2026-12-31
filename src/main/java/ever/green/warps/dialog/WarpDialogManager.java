@@ -99,9 +99,7 @@ public class WarpDialogManager {
     }
 
     private DialogBody headerBody(ItemStack icon, String text) {
-        int w = Math.min(340, Math.max(150, TextUtil.estimateTextWidth(text) + 18));
         return DialogBody.item(icon != null && !icon.getType().isAir() ? icon : TextUtil.makeGlowingIcon(Material.COMPASS))
-                .description(DialogBody.plainMessage(TextUtil.color(text), w))
                 .showDecorations(false)
                 .showTooltip(false)
                 .width(20)
