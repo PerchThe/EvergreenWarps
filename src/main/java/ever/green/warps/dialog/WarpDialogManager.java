@@ -427,16 +427,6 @@ public class WarpDialogManager {
                 }, cb))
                 .build());
 
-        buttons.add(ActionButton.builder(TextUtil.color("&8« &#7db597Back to Warps"))
-                .tooltip(TextUtil.color("&#7db597Click here &fto return to the warps menu."))
-                .width(154)
-                .action(safeClick((res, aud) -> {
-                    if (aud instanceof Player p) {
-                        Bukkit.getScheduler().runTask(plugin, () -> runReturn(p));
-                    }
-                }, cb))
-                .build());
-
         buttons.add(ActionButton.builder(TextUtil.color("&cDelete Warp"))
                 .tooltip(TextUtil.color("&cPermanently delete &f" + warp.getName() + "&c.\n\n&#7db597Click here &fto confirm."))
                 .width(154)
@@ -447,6 +437,16 @@ public class WarpDialogManager {
                 }, cb))
                 .build());
 
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back to Warps"))
+                .tooltip(TextUtil.color("&#7db597Click here &fto return to the warps menu."))
+                .width(160)
+                .action(safeClick((res, aud) -> {
+                    if (aud instanceof Player p) {
+                        Bukkit.getScheduler().runTask(plugin, () -> runReturn(p));
+                    }
+                }, cb))
+                .build();
+
         Dialog dialog = Dialog.create(b -> b.empty()
                 .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
                         .canCloseWithEscape(true)
@@ -454,7 +454,7 @@ public class WarpDialogManager {
                         .afterAction(DialogBase.DialogAfterAction.NONE)
                         .body(bodies)
                         .build())
-                .type(DialogType.multiAction(buttons, closeButton(), 2)));
+                .type(DialogType.multiAction(buttons, backBtn, 2)));
 
         show(player, dialog, silent);
     }
@@ -527,17 +527,18 @@ public class WarpDialogManager {
                                 });
                             }
                         }, cb))
-                        .build(),
-                ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
-                        .tooltip(TextUtil.color("&#7db597Click here &fto return to Manage Warp."))
-                        .width(150)
-                        .action(safeClick((res, aud) -> {
-                            if (aud instanceof Player p) {
-                                Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
-                            }
-                        }, cb))
                         .build()
         );
+
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
+                .tooltip(TextUtil.color("&#7db597Click here &fto return to Manage Warp."))
+                .width(160)
+                .action(safeClick((res, aud) -> {
+                    if (aud instanceof Player p) {
+                        Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
+                    }
+                }, cb))
+                .build();
 
         Dialog dialog = Dialog.create(b -> b.empty()
                 .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
@@ -547,7 +548,7 @@ public class WarpDialogManager {
                         .body(bodies)
                         .inputs(List.of(input))
                         .build())
-                .type(DialogType.multiAction(buttons, closeButton(), 2)));
+                .type(DialogType.multiAction(buttons, backBtn, 2)));
 
         show(player, dialog, false);
     }
@@ -596,17 +597,17 @@ public class WarpDialogManager {
                     .build());
         }
 
-        if (returnToManage) {
-            buttons.add(ActionButton.builder(TextUtil.color("&8« &#7db597Back to Manage"))
-                    .tooltip(TextUtil.color("&#7db597Click here &fto return to Manage Warp."))
-                    .width(154)
-                    .action(safeClick((res, aud) -> {
-                        if (aud instanceof Player p) {
-                            Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
-                        }
-                    }, cb))
-                    .build());
-        }
+        ActionButton exitBtn = returnToManage
+                ? ActionButton.builder(TextUtil.color("&8« &#7db597Back to Manage"))
+                        .tooltip(TextUtil.color("&#7db597Click here &fto return to Manage Warp."))
+                        .width(160)
+                        .action(safeClick((res, aud) -> {
+                            if (aud instanceof Player p) {
+                                Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
+                            }
+                        }, cb))
+                        .build()
+                : closeButton();
 
         Dialog dialog = Dialog.create(b -> b.empty()
                 .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
@@ -615,7 +616,7 @@ public class WarpDialogManager {
                         .afterAction(DialogBase.DialogAfterAction.NONE)
                         .body(bodies)
                         .build())
-                .type(DialogType.multiAction(buttons, closeButton(), 2)));
+                .type(DialogType.multiAction(buttons, exitBtn, 2)));
 
         show(player, dialog, false);
     }
@@ -640,7 +641,7 @@ public class WarpDialogManager {
         List<ActionButton> buttons = List.of(
                 ActionButton.builder(TextUtil.color("&#48ab76Search"))
                         .tooltip(TextUtil.color("&#7db597Click here &fto filter matching warps!"))
-                        .width(150)
+                        .width(180)
                         .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 String q = res.getText("query");
@@ -657,20 +658,21 @@ public class WarpDialogManager {
                                 });
                             }
                         }, cb))
-                        .build(),
-                ActionButton.builder(TextUtil.color("&8« &#7db597Back to Warps"))
-                        .tooltip(TextUtil.color("&#7db597Click here &fto return to the warps menu."))
-                        .width(150)
-                        .action(safeClick((res, aud) -> {
-                            if (aud instanceof Player p) {
-                                Bukkit.getScheduler().runTask(plugin, () -> {
-                                    p.closeDialog();
-                                    plugin.getGuiManager().openHub(p);
-                                });
-                            }
-                        }, cb))
                         .build()
         );
+
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back to Warps"))
+                .tooltip(TextUtil.color("&#7db597Click here &fto return to the warps menu."))
+                .width(160)
+                .action(safeClick((res, aud) -> {
+                    if (aud instanceof Player p) {
+                        Bukkit.getScheduler().runTask(plugin, () -> {
+                            p.closeDialog();
+                            plugin.getGuiManager().openHub(p);
+                        });
+                    }
+                }, cb))
+                .build();
 
         Dialog dialog = Dialog.create(b -> b.empty()
                 .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
@@ -680,7 +682,7 @@ public class WarpDialogManager {
                         .body(bodies)
                         .inputs(List.of(input))
                         .build())
-                .type(DialogType.multiAction(buttons, closeButton(), 2)));
+                .type(DialogType.multiAction(buttons, backBtn, 1)));
 
         show(player, dialog, false);
     }
@@ -804,15 +806,15 @@ public class WarpDialogManager {
                     .build());
         }
 
-        buttons.add(ActionButton.builder(TextUtil.color("&8« &#7db597Back to Warps"))
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back to Warps"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto return to the warps menu."))
-                .width(150)
+                .width(160)
                 .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> runReturn(p));
                     }
                 }, cb))
-                .build());
+                .build();
 
         Dialog dialog = Dialog.create(b -> b.empty()
                 .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
@@ -821,7 +823,7 @@ public class WarpDialogManager {
                         .afterAction(DialogBase.DialogAfterAction.NONE)
                         .body(bodies)
                         .build())
-                .type(DialogType.multiAction(buttons, closeButton(), 2)));
+                .type(DialogType.multiAction(buttons, backBtn, 2)));
 
         show(player, dialog, silent);
     }
@@ -853,7 +855,7 @@ public class WarpDialogManager {
         List<ActionButton> buttons = List.of(
                 ActionButton.builder(TextUtil.color("&#48ab76Unlock & Teleport"))
                         .tooltip(TextUtil.color("&#7db597Click here &fto enter password and teleport!"))
-                        .width(152)
+                        .width(180)
                         .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 String pw = res.getText("password");
@@ -867,17 +869,18 @@ public class WarpDialogManager {
                                 });
                             }
                         }, cb))
-                        .build(),
-                ActionButton.builder(TextUtil.color("&8« &#7db597Back to Warps"))
-                        .tooltip(TextUtil.color("&#7db597Click here &fto return to the warps menu."))
-                        .width(152)
-                        .action(safeClick((res, aud) -> {
-                            if (aud instanceof Player p) {
-                                Bukkit.getScheduler().runTask(plugin, () -> runReturn(p));
-                            }
-                        }, cb))
                         .build()
         );
+
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back to Warps"))
+                .tooltip(TextUtil.color("&#7db597Click here &fto return to the warps menu."))
+                .width(160)
+                .action(safeClick((res, aud) -> {
+                    if (aud instanceof Player p) {
+                        Bukkit.getScheduler().runTask(plugin, () -> runReturn(p));
+                    }
+                }, cb))
+                .build();
 
         Dialog dialog = Dialog.create(b -> b.empty()
                 .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
@@ -887,7 +890,7 @@ public class WarpDialogManager {
                         .body(bodies)
                         .inputs(List.of(input))
                         .build())
-                .type(DialogType.multiAction(buttons, closeButton(), 2)));
+                .type(DialogType.multiAction(buttons, backBtn, 1)));
 
         show(player, dialog, false);
     }
@@ -935,16 +938,18 @@ public class WarpDialogManager {
                                 });
                             }
                         }, cb))
-                        .build(),
-                ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
-                        .width(150)
-                        .action(safeClick((res, aud) -> {
-                            if (aud instanceof Player p) {
-                                Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
-                            }
-                        }, cb))
                         .build()
         );
+
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
+                .tooltip(TextUtil.color("&#7db597Click here &fto return to Manage Warp."))
+                .width(160)
+                .action(safeClick((res, aud) -> {
+                    if (aud instanceof Player p) {
+                        Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
+                    }
+                }, cb))
+                .build();
 
         Dialog dialog = Dialog.create(b -> b.empty()
                 .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
@@ -954,7 +959,7 @@ public class WarpDialogManager {
                         .body(bodies)
                         .inputs(List.of(input))
                         .build())
-                .type(DialogType.multiAction(buttons, closeButton(), 2)));
+                .type(DialogType.multiAction(buttons, backBtn, 2)));
 
         show(player, dialog, false);
     }
@@ -1010,16 +1015,18 @@ public class WarpDialogManager {
                                 });
                             }
                         }, cb))
-                        .build(),
-                ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
-                        .width(150)
-                        .action(safeClick((res, aud) -> {
-                            if (aud instanceof Player p) {
-                                Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
-                            }
-                        }, cb))
                         .build()
         );
+
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
+                .tooltip(TextUtil.color("&#7db597Click here &fto return to Manage Warp."))
+                .width(160)
+                .action(safeClick((res, aud) -> {
+                    if (aud instanceof Player p) {
+                        Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
+                    }
+                }, cb))
+                .build();
 
         Dialog dialog = Dialog.create(b -> b.empty()
                 .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
@@ -1029,7 +1036,7 @@ public class WarpDialogManager {
                         .body(bodies)
                         .inputs(List.of(input))
                         .build())
-                .type(DialogType.multiAction(buttons, closeButton(), 2)));
+                .type(DialogType.multiAction(buttons, backBtn, 2)));
 
         show(player, dialog, false);
     }
@@ -1054,7 +1061,7 @@ public class WarpDialogManager {
         List<ActionButton> buttons = List.of(
                 ActionButton.builder(TextUtil.color("&#48ab76Set Icon"))
                         .tooltip(TextUtil.color("&#7db597Click here &fto apply this icon."))
-                        .width(150)
+                        .width(180)
                         .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 String raw = res.getText("icon_name");
@@ -1078,17 +1085,18 @@ public class WarpDialogManager {
                                 });
                             }
                         }, cb))
-                        .build(),
-                ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
-                        .tooltip(TextUtil.color("&#7db597Click here &fto return to Manage Warp."))
-                        .width(150)
-                        .action(safeClick((res, aud) -> {
-                            if (aud instanceof Player p) {
-                                Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
-                            }
-                        }, cb))
                         .build()
         );
+
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
+                .tooltip(TextUtil.color("&#7db597Click here &fto return to Manage Warp."))
+                .width(160)
+                .action(safeClick((res, aud) -> {
+                    if (aud instanceof Player p) {
+                        Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
+                    }
+                }, cb))
+                .build();
 
         Dialog dialog = Dialog.create(b -> b.empty()
                 .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
@@ -1098,7 +1106,7 @@ public class WarpDialogManager {
                         .body(bodies)
                         .inputs(List.of(input))
                         .build())
-                .type(DialogType.multiAction(buttons, closeButton(), 2)));
+                .type(DialogType.multiAction(buttons, backBtn, 1)));
 
         show(player, dialog, status != null);
     }
@@ -1117,7 +1125,7 @@ public class WarpDialogManager {
         ClickCallback.Options cb = opts();
         List<ActionButton> buttons = List.of(
                 ActionButton.builder(TextUtil.color("&#48ab76Rename"))
-                        .width(150)
+                        .width(180)
                         .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 String val = res.getText("new_name");
@@ -1129,16 +1137,18 @@ public class WarpDialogManager {
                                 });
                             }
                         }, cb))
-                        .build(),
-                ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
-                        .width(150)
-                        .action(safeClick((res, aud) -> {
-                            if (aud instanceof Player p) {
-                                Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
-                            }
-                        }, cb))
                         .build()
         );
+
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
+                .tooltip(TextUtil.color("&#7db597Click here &fto return to Manage Warp."))
+                .width(160)
+                .action(safeClick((res, aud) -> {
+                    if (aud instanceof Player p) {
+                        Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
+                    }
+                }, cb))
+                .build();
 
         Dialog dialog = Dialog.create(b -> b.empty()
                 .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
@@ -1148,7 +1158,7 @@ public class WarpDialogManager {
                         .body(bodies)
                         .inputs(List.of(input))
                         .build())
-                .type(DialogType.multiAction(buttons, closeButton(), 2)));
+                .type(DialogType.multiAction(buttons, backBtn, 1)));
 
         show(player, dialog, false);
     }
@@ -1169,7 +1179,7 @@ public class WarpDialogManager {
         ClickCallback.Options cb = opts();
         List<ActionButton> buttons = List.of(
                 ActionButton.builder(TextUtil.color("&#48ab76Transfer Ownership"))
-                        .width(154)
+                        .width(180)
                         .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 String name = res.getText("target");
@@ -1194,16 +1204,18 @@ public class WarpDialogManager {
                                 });
                             }
                         }, cb))
-                        .build(),
-                ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
-                        .width(154)
-                        .action(safeClick((res, aud) -> {
-                            if (aud instanceof Player p) {
-                                Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
-                            }
-                        }, cb))
                         .build()
         );
+
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
+                .tooltip(TextUtil.color("&#7db597Click here &fto return to Manage Warp."))
+                .width(160)
+                .action(safeClick((res, aud) -> {
+                    if (aud instanceof Player p) {
+                        Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
+                    }
+                }, cb))
+                .build();
 
         Dialog dialog = Dialog.create(b -> b.empty()
                 .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
@@ -1213,7 +1225,7 @@ public class WarpDialogManager {
                         .body(bodies)
                         .inputs(List.of(input))
                         .build())
-                .type(DialogType.multiAction(buttons, closeButton(), 2)));
+                .type(DialogType.multiAction(buttons, backBtn, 1)));
 
         show(player, dialog, false);
     }
@@ -1303,14 +1315,15 @@ public class WarpDialogManager {
                     .build());
         }
 
-        buttons.add(ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
-                .width(150)
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
+                .tooltip(TextUtil.color("&#7db597Click here &fto return to Manage Warp."))
+                .width(160)
                 .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
                     }
                 }, cb))
-                .build());
+                .build();
 
         Dialog dialog = Dialog.create(b -> b.empty()
                 .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
@@ -1320,7 +1333,7 @@ public class WarpDialogManager {
                         .body(bodies)
                         .inputs(List.of(input))
                         .build())
-                .type(DialogType.multiAction(buttons, closeButton(), 2)));
+                .type(DialogType.multiAction(buttons, backBtn, 2)));
 
         show(player, dialog, false);
     }
@@ -1407,14 +1420,15 @@ public class WarpDialogManager {
                     .build());
         }
 
-        buttons.add(ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
-                .width(150)
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
+                .tooltip(TextUtil.color("&#7db597Click here &fto return to Manage Warp."))
+                .width(160)
                 .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
                     }
                 }, cb))
-                .build());
+                .build();
 
         Dialog dialog = Dialog.create(b -> b.empty()
                 .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
@@ -1424,7 +1438,7 @@ public class WarpDialogManager {
                         .body(bodies)
                         .inputs(List.of(input))
                         .build())
-                .type(DialogType.multiAction(buttons, closeButton(), 2)));
+                .type(DialogType.multiAction(buttons, backBtn, 2)));
 
         show(player, dialog, false);
     }
@@ -1475,8 +1489,9 @@ public class WarpDialogManager {
                     .build());
         }
 
-        buttons.add(ActionButton.builder(TextUtil.color("&8« &#7db597Back to Warps"))
-                .width(152)
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back to Warps"))
+                .tooltip(TextUtil.color("&#7db597Click here &fto return to the warps menu."))
+                .width(160)
                 .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> {
@@ -1485,7 +1500,7 @@ public class WarpDialogManager {
                         });
                     }
                 }, cb))
-                .build());
+                .build();
 
         Dialog dialog = Dialog.create(b -> b.empty()
                 .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
@@ -1495,7 +1510,7 @@ public class WarpDialogManager {
                         .body(bodies)
                         .inputs(owned.isEmpty() ? List.of() : List.of(msgInput))
                         .build())
-                .type(DialogType.multiAction(buttons, closeButton(), 2)));
+                .type(buttons.isEmpty() ? DialogType.notice(backBtn) : DialogType.multiAction(buttons, backBtn, 2)));
 
         show(player, dialog, false);
     }
@@ -1561,14 +1576,15 @@ public class WarpDialogManager {
             }
         }
 
-        buttons.add(ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
-                .width(152)
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
+                .tooltip(TextUtil.color("&#7db597Click here &fto return to Manage Warp."))
+                .width(160)
                 .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
                     }
                 }, cb))
-                .build());
+                .build();
 
         Dialog dialog = Dialog.create(b -> b.empty()
                 .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
@@ -1578,7 +1594,7 @@ public class WarpDialogManager {
                         .body(bodies)
                         .inputs(List.of(msgInput))
                         .build())
-                .type(DialogType.multiAction(buttons, closeButton(), 2)));
+                .type(buttons.isEmpty() ? DialogType.notice(backBtn) : DialogType.multiAction(buttons, backBtn, 2)));
 
         show(player, dialog, false);
     }
@@ -1609,7 +1625,7 @@ public class WarpDialogManager {
         List<ActionButton> buttons = List.of(
                 ActionButton.builder(TextUtil.color("&cYes, Remove Sponsor"))
                         .tooltip(TextUtil.color("&cRemoves sponsor slot #" + slot + " with NO refund."))
-                        .width(152)
+                        .width(180)
                         .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 Bukkit.getScheduler().runTask(plugin, () -> {
@@ -1621,20 +1637,21 @@ public class WarpDialogManager {
                                 });
                             }
                         }, cb))
-                        .build(),
-                ActionButton.builder(TextUtil.color("&8« &#7db597Cancel"))
-                        .tooltip(TextUtil.color("&#7db597Click here &fto go back safely."))
-                        .width(152)
-                        .action(safeClick((res, aud) -> {
-                            if (aud instanceof Player p) {
-                                Bukkit.getScheduler().runTask(plugin, () -> {
-                                    if (onBack != null) onBack.run();
-                                    else runReturn(p);
-                                });
-                            }
-                        }, cb))
                         .build()
         );
+
+        ActionButton cancelBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Cancel"))
+                .tooltip(TextUtil.color("&#7db597Click here &fto go back safely."))
+                .width(160)
+                .action(safeClick((res, aud) -> {
+                    if (aud instanceof Player p) {
+                        Bukkit.getScheduler().runTask(plugin, () -> {
+                            if (onBack != null) onBack.run();
+                            else runReturn(p);
+                        });
+                    }
+                }, cb))
+                .build();
 
         Dialog dialog = Dialog.create(b -> b.empty()
                 .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
@@ -1643,7 +1660,7 @@ public class WarpDialogManager {
                         .afterAction(DialogBase.DialogAfterAction.NONE)
                         .body(bodies)
                         .build())
-                .type(DialogType.multiAction(buttons, closeButton(), 2)));
+                .type(DialogType.multiAction(buttons, cancelBtn, 1)));
 
         show(player, dialog, false);
     }
@@ -1682,9 +1699,9 @@ public class WarpDialogManager {
                     .build());
         }
 
-        buttons.add(ActionButton.builder(TextUtil.color("&8« &#7db597Back to Warps"))
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back to Warps"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto return without changing sort."))
-                .width(154)
+                .width(160)
                 .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
                         Bukkit.getScheduler().runTask(plugin, () -> {
@@ -1693,7 +1710,7 @@ public class WarpDialogManager {
                         });
                     }
                 }, cb))
-                .build());
+                .build();
 
         Dialog dialog = Dialog.create(b -> b.empty()
                 .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
@@ -1702,7 +1719,7 @@ public class WarpDialogManager {
                         .afterAction(DialogBase.DialogAfterAction.NONE)
                         .body(bodies)
                         .build())
-                .type(DialogType.multiAction(buttons, closeButton(), 2)));
+                .type(DialogType.multiAction(buttons, backBtn, 2)));
 
         show(player, dialog, false);
     }
@@ -1729,7 +1746,7 @@ public class WarpDialogManager {
         List<ActionButton> buttons = List.of(
                 ActionButton.builder(TextUtil.color("&#48ab76Jump to Page"))
                         .tooltip(TextUtil.color("&#7db597Click here &fto open that page!"))
-                        .width(150)
+                        .width(180)
                         .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 String raw = res.getText("page");
@@ -1750,20 +1767,21 @@ public class WarpDialogManager {
                                 });
                             }
                         }, cb))
-                        .build(),
-                ActionButton.builder(TextUtil.color("&8« &#7db597Back to Warps"))
-                        .tooltip(TextUtil.color("&#7db597Click here &fto return to the warps menu."))
-                        .width(150)
-                        .action(safeClick((res, aud) -> {
-                            if (aud instanceof Player p) {
-                                Bukkit.getScheduler().runTask(plugin, () -> {
-                                    p.closeDialog();
-                                    plugin.getGuiManager().reopen(p, holder);
-                                });
-                            }
-                        }, cb))
                         .build()
         );
+
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back to Warps"))
+                .tooltip(TextUtil.color("&#7db597Click here &fto return to the warps menu."))
+                .width(160)
+                .action(safeClick((res, aud) -> {
+                    if (aud instanceof Player p) {
+                        Bukkit.getScheduler().runTask(plugin, () -> {
+                            p.closeDialog();
+                            plugin.getGuiManager().reopen(p, holder);
+                        });
+                    }
+                }, cb))
+                .build();
 
         Dialog dialog = Dialog.create(b -> b.empty()
                 .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
@@ -1773,7 +1791,7 @@ public class WarpDialogManager {
                         .body(bodies)
                         .inputs(List.of(input))
                         .build())
-                .type(DialogType.multiAction(buttons, closeButton(), 2)));
+                .type(DialogType.multiAction(buttons, backBtn, 1)));
 
         show(player, dialog, status != null);
     }
@@ -1828,7 +1846,7 @@ public class WarpDialogManager {
         List<ActionButton> buttons = List.of(
                 ActionButton.builder(TextUtil.color("&#48ab76Create Warp"))
                         .tooltip(TextUtil.color("&#7db597Click here &fto create this warp at your location!"))
-                        .width(150)
+                        .width(180)
                         .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 String rawName = res.getText("name");
@@ -1846,17 +1864,18 @@ public class WarpDialogManager {
                                 });
                             }
                         }, cb))
-                        .build(),
-                ActionButton.builder(TextUtil.color("&8« &#7db597Back to Warps"))
-                        .tooltip(TextUtil.color("&#7db597Click here &fto return to the warps menu."))
-                        .width(150)
-                        .action(safeClick((res, aud) -> {
-                            if (aud instanceof Player p) {
-                                Bukkit.getScheduler().runTask(plugin, () -> runReturn(p));
-                            }
-                        }, cb))
                         .build()
         );
+
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back to Warps"))
+                .tooltip(TextUtil.color("&#7db597Click here &fto return to the warps menu."))
+                .width(160)
+                .action(safeClick((res, aud) -> {
+                    if (aud instanceof Player p) {
+                        Bukkit.getScheduler().runTask(plugin, () -> runReturn(p));
+                    }
+                }, cb))
+                .build();
 
         Dialog dialog = Dialog.create(b -> b.empty()
                 .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
@@ -1866,7 +1885,7 @@ public class WarpDialogManager {
                         .body(bodies)
                         .inputs(inputs)
                         .build())
-                .type(DialogType.multiAction(buttons, closeButton(), 2)));
+                .type(DialogType.multiAction(buttons, backBtn, 1)));
 
         show(player, dialog, status != null);
     }
@@ -1915,17 +1934,15 @@ public class WarpDialogManager {
         );
 
         ClickCallback.Options cb = opts();
-        List<ActionButton> buttons = List.of(
-                ActionButton.builder(TextUtil.color("&8« &#7db597Back to Manage"))
-                        .tooltip(TextUtil.color("&#7db597Click here &fto return to Manage Warp."))
-                        .width(160)
-                        .action(safeClick((res, aud) -> {
-                            if (aud instanceof Player p) {
-                                Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
-                            }
-                        }, cb))
-                        .build()
-        );
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back to Manage"))
+                .tooltip(TextUtil.color("&#7db597Click here &fto return to Manage Warp."))
+                .width(160)
+                .action(safeClick((res, aud) -> {
+                    if (aud instanceof Player p) {
+                        Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
+                    }
+                }, cb))
+                .build();
 
         Dialog dialog = Dialog.create(b -> b.empty()
                 .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
@@ -1934,7 +1951,7 @@ public class WarpDialogManager {
                         .afterAction(DialogBase.DialogAfterAction.NONE)
                         .body(bodies)
                         .build())
-                .type(DialogType.multiAction(buttons, closeButton(), 1)));
+                .type(DialogType.notice(backBtn)));
 
         show(player, dialog, true);
     }
@@ -1954,7 +1971,7 @@ public class WarpDialogManager {
         List<ActionButton> buttons = List.of(
                 ActionButton.builder(TextUtil.color("&cYes, Delete Warp"))
                         .tooltip(TextUtil.color("&cPermanently deletes &f" + warp.getName()))
-                        .width(152)
+                        .width(180)
                         .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
                                 Bukkit.getScheduler().runTask(plugin, () -> {
@@ -1965,17 +1982,18 @@ public class WarpDialogManager {
                                 });
                             }
                         }, cb))
-                        .build(),
-                ActionButton.builder(TextUtil.color("&8« &#7db597Cancel"))
-                        .tooltip(TextUtil.color("&#7db597Click here &fto go back safely."))
-                        .width(152)
-                        .action(safeClick((res, aud) -> {
-                            if (aud instanceof Player p) {
-                                Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
-                            }
-                        }, cb))
                         .build()
         );
+
+        ActionButton cancelBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Cancel"))
+                .tooltip(TextUtil.color("&#7db597Click here &fto go back safely."))
+                .width(160)
+                .action(safeClick((res, aud) -> {
+                    if (aud instanceof Player p) {
+                        Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
+                    }
+                }, cb))
+                .build();
 
         Dialog dialog = Dialog.create(b -> b.empty()
                 .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
@@ -1984,7 +2002,7 @@ public class WarpDialogManager {
                         .afterAction(DialogBase.DialogAfterAction.NONE)
                         .body(bodies)
                         .build())
-                .type(DialogType.multiAction(buttons, closeButton(), 2)));
+                .type(DialogType.multiAction(buttons, cancelBtn, 1)));
 
         show(player, dialog, false);
     }
