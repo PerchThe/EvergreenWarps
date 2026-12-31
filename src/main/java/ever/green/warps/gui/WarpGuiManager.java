@@ -387,8 +387,8 @@ public class WarpGuiManager implements Listener {
         if (searchQuery != null && !searchQuery.isBlank()) {
             searchLore.add("&fActive filter: &#48ab76" + searchQuery);
             searchLore.add("&f");
-            searchLore.add("&#7db597Left-Click &fto search again");
-            searchLore.add("&#7db597Right-Click &fto clear filter");
+            searchLore.add("&#7db597Left Click &fto search again");
+            searchLore.add("&#7db597Right Click &fto clear filter");
         } else {
             searchLore.add("&fFilter warps by name, owner, or description.");
             searchLore.add("&f");
@@ -498,17 +498,17 @@ public class WarpGuiManager implements Listener {
         }
 
         lore.add("");
-        lore.add("&#7db597Left-Click &fto teleport");
+        lore.add("&#7db597Left Click &fto teleport");
         if (warps.canManage(viewer, warp)) {
-            lore.add("&#7db597Right-Click &fto manage warp");
+            lore.add("&#7db597Right Click &fto manage warp");
         } else {
-            lore.add("&#7db597Right-Click &fto rate / favourite");
+            lore.add("&#7db597Right Click &fto rate / favourite");
         }
         boolean isFav = warp.isFavouritedBy(viewer.getUniqueId());
-        lore.add("&#7db597Shift-Left &fto " + (isFav ? "remove from favourites" : "add to favourites"));
+        lore.add("&#7db597Shift Left &fto " + (isFav ? "remove from favourites" : "add to favourites"));
 
         if (showSponsorDetails && warp.isSponsorActive() && (warp.isOwner(viewer.getUniqueId()) || warps.isSponsorAdmin(viewer) || warps.hasAdminBypass(viewer))) {
-            lore.add("&cShift-Right &fto remove sponsor (no refund)");
+            lore.add("&cShift Right &fto remove sponsor (no refund)");
         }
 
         meta.lore(TextUtil.lore(lore));
