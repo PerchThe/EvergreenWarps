@@ -35,7 +35,9 @@ public class EvergreenWarpsPlugin extends JavaPlugin {
     private WarpManager warpManager;
     private WarpGuiManager guiManager;
     private WarpDialogManager dialogManager;
+    private WarpCommand warpCommand;
     private WarpPapiExpansion papiExpansion;
+    private final java.util.List<org.bukkit.scheduler.BukkitTask> scheduledTasks = new java.util.ArrayList<>();
     private String baseCommand = "w";
     private boolean sideBySideTestMode = false;
 
@@ -86,6 +88,7 @@ public class EvergreenWarpsPlugin extends JavaPlugin {
 
         // Register commands (supports both production /warp and side-by-side test /tw builds)
         WarpCommand cmd = new WarpCommand(this, warpManager);
+        this.warpCommand = cmd;
         if (warpCmd != null) {
             warpCmd.setExecutor(cmd);
             warpCmd.setTabCompleter(cmd);
@@ -119,19 +122,19 @@ public class EvergreenWarpsPlugin extends JavaPlugin {
         }
 
         // Periodic sponsor expiry, daily spotlight refresh, and 30-day monthly visits check (every 60 seconds)
-        Bukkit.getScheduler().runTaskTimer(this, () -> {
+        scheduledTasks.add(Bukkit.getScheduler().runTaskTimer(this, () -> {
             warpManager.expireFinishedSponsors();
             warpManager.refreshDailySpotlight(false);
             warpManager.checkMonthlyVisitsPurge();
-        }, 20L * 60, 20L * 60);
+        }, 20L * 60, 20L * 60));
 
         // Periodic async stocked shop count refresh for QuickShop-Hikari integration (5s after boot, then every 90s)
-        Bukkit.getScheduler().runTaskTimerAsynchronously(this, () -> warpManager.refreshStockedShopsNow(), 20L * 5, 20L * 90);
+        scheduledTasks.add(Bukkit.getScheduler().runTaskTimerAsynchronously(this, () -> warpManager.refreshStockedShopsNow(), 20L * 5, 20L * 90));
 
         // Periodic SquareMap marker refresh (skipped in side-by-side test mode)
         if (!sideBySideTestMode) {
             long mapIntervalSec = Math.max(30L, getConfig().getLong("map-markers.update-interval-seconds", 120L));
-            Bukkit.getScheduler().runTaskTimerAsynchronously(this, () -> warpManager.scheduleMapRefresh(), 20L * 10, 20L * mapIntervalSec);
+            scheduledTasks.add(Bukkit.getScheduler().runTaskTimerAsynchronously(this, () -> warpManager.scheduleMapRefresh(), 20L * 10, 20L * mapIntervalSec));
         }
 
         // Refresh Brigadier command tree & claim production warp aliases (critical for PlugManX hot-swap & EssentialsX priority!)
@@ -171,7 +174,14 @@ public class EvergreenWarpsPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        // 1. Stop all scheduled tasks and Bukkit event listeners first
+        // 1. Signal shutdown & cancel all scheduled tasks and Bukkit event listeners first
+        if (warpManager != null) {
+            warpManager.markShuttingDown();
+        }
+        for (org.bukkit.scheduler.BukkitTask t : scheduledTasks) {
+            try { if (t != null) t.cancel(); } catch (Throwable ignored) {}
+        }
+        scheduledTasks.clear();
         Bukkit.getScheduler().cancelTasks(this);
         HandlerList.unregisterAll(this);
 
@@ -212,6 +222,7 @@ public class EvergreenWarpsPlugin extends JavaPlugin {
     public WarpManager getWarpManager() { return warpManager; }
     public WarpGuiManager getGuiManager() { return guiManager; }
     public WarpDialogManager getDialogManager() { return dialogManager; }
+    public WarpCommand getWarpCommand() { return warpCommand; }
     public String getBaseCommand() { return baseCommand; }
     public boolean isSideBySideTestMode() { return sideBySideTestMode; }
 }

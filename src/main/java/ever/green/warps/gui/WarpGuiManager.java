@@ -180,7 +180,11 @@ public class WarpGuiManager implements Listener {
 
         ItemStack myWarpsHead = new ItemStack(Material.PLAYER_HEAD);
         if (myWarpsHead.getItemMeta() instanceof SkullMeta meta) {
-            meta.setOwningPlayer(player);
+            try {
+                meta.setPlayerProfile(player.getPlayerProfile());
+            } catch (Throwable t) {
+                meta.setOwningPlayer(player);
+            }
             meta.displayName(TextUtil.color("&8» &#48ab76My Warps"));
             meta.lore(TextUtil.lore(
                     "&fView and manage the warps you own.",
@@ -335,13 +339,20 @@ public class WarpGuiManager implements Listener {
 
     public void openBrowser(Player player, WarpGuiHolder.Screen screen, WarpCategory category,
                             WarpSort sort, String searchQuery, int page) {
+        openBrowser(player, screen, category, sort, WarpGuiHolder.WarpFilter.ALL, searchQuery, page);
+    }
+
+    public void openBrowser(Player player, WarpGuiHolder.Screen screen, WarpCategory category,
+                            WarpSort sort, WarpGuiHolder.WarpFilter filter, String searchQuery, int page) {
         WarpSort effectiveSort = sort != null ? sort : warps.getPlayerSort(player.getUniqueId());
+        WarpGuiHolder.WarpFilter effectiveFilter = (filter != null && supportsFilter(screen))
+                ? filter : WarpGuiHolder.WarpFilter.ALL;
         List<PlayerWarp> list = switch (screen) {
-            case ALL -> warps.queryWarps(null, null, null, null, effectiveSort);
-            case CATEGORY -> warps.queryWarps(category, null, null, null, effectiveSort);
+            case ALL -> warps.queryWarps(null, null, null, null, effectiveSort, player, effectiveFilter);
+            case CATEGORY -> warps.queryWarps(category, null, null, null, effectiveSort, player, effectiveFilter);
             case MY_WARPS -> warps.queryWarps(null, null, player.getUniqueId(), null, effectiveSort);
-            case FAVOURITES -> warps.queryWarps(null, null, null, player.getUniqueId(), effectiveSort);
-            case SEARCH -> warps.queryWarps(category, searchQuery, null, null, effectiveSort);
+            case FAVOURITES -> warps.queryWarps(null, null, null, player.getUniqueId(), effectiveSort, player, effectiveFilter);
+            case SEARCH -> warps.queryWarps(category, searchQuery, null, null, effectiveSort, player, effectiveFilter);
             case HISTORY -> warps.getRecentHistory(player.getUniqueId());
             default -> List.of();
         };
@@ -360,7 +371,7 @@ public class WarpGuiManager implements Listener {
             default -> "&8• &#48ab76Player Warps" + pageSuffix;
         };
 
-        WarpGuiHolder holder = new WarpGuiHolder(screen, category, effectiveSort, searchQuery, safePage, totalPages);
+        WarpGuiHolder holder = new WarpGuiHolder(screen, category, effectiveSort, effectiveFilter, searchQuery, safePage, totalPages);
         Inventory inv = Bukkit.createInventory(holder, 54, TextUtil.centerGuiTitle(title));
         holder.setInventory(inv);
 
@@ -419,6 +430,26 @@ public class WarpGuiManager implements Listener {
                             "&f",
                             "&#7db597Click here &fto create!"
                     )));
+        } else if (supportsFilter(screen)) {
+            boolean active = effectiveFilter != WarpGuiHolder.WarpFilter.ALL;
+            Material filterMat = switch (effectiveFilter) {
+                case STOCKED_SHOPS -> Material.CHEST;
+                case ONLINE_OWNERS -> Material.EMERALD;
+                default -> Material.SPYGLASS;
+            };
+            List<String> filterLore = new ArrayList<>();
+            filterLore.add("&fFilter visible warps:");
+            for (WarpGuiHolder.WarpFilter f : WarpGuiHolder.WarpFilter.values()) {
+                filterLore.add(f == effectiveFilter ? "&#48ab76» &f" + f.getLabel() : "&8  " + f.getLabel());
+            }
+            filterLore.add("&f");
+            filterLore.add("&#7db597Left Click &fto cycle filter");
+            if (active) {
+                filterLore.add("&#7db597Right Click &fto reset filter");
+            }
+            inv.setItem(47, TextUtil.makeIcon(filterMat,
+                    "&8» &#48ab76Filter: " + (active ? "&f" : "&#7db597") + effectiveFilter.getLabel(),
+                    active, filterLore));
         }
 
         if (safePage > 0) {
@@ -746,6 +777,13 @@ public class WarpGuiManager implements Listener {
                     playClick(player);
                     player.closeInventory();
                     plugin.getDialogManager().openCreateWarpDialog(player, () -> reopen(player, holder));
+                } else if (supportsFilter(holder.getScreen())) {
+                    playClick(player);
+                    WarpGuiHolder.WarpFilter nextFilter = click.isRightClick()
+                            ? WarpGuiHolder.WarpFilter.ALL
+                            : holder.getFilter().next();
+                    openBrowser(player, holder.getScreen(), holder.getCategory(), holder.getSort(),
+                            nextFilter, holder.getSearchQuery(), 0);
                 }
             }
             case 48 -> {
@@ -811,6 +849,13 @@ public class WarpGuiManager implements Listener {
         warps.teleportPlayer(player, pick);
     }
 
+    private static boolean supportsFilter(WarpGuiHolder.Screen screen) {
+        return screen == WarpGuiHolder.Screen.ALL
+                || screen == WarpGuiHolder.Screen.CATEGORY
+                || screen == WarpGuiHolder.Screen.FAVOURITES
+                || screen == WarpGuiHolder.Screen.SEARCH;
+    }
+
     public void reopen(Player player, WarpGuiHolder holder) {
         if (holder.getScreen() == WarpGuiHolder.Screen.HUB) {
             openHub(player);
@@ -818,7 +863,7 @@ public class WarpGuiManager implements Listener {
             openPlayerWarps(player, holder.getViewOwnerUuid(), holder.getViewOwnerName(), holder.getSort(), holder.getPage());
         } else {
             openBrowser(player, holder.getScreen(), holder.getCategory(), holder.getSort(),
-                    holder.getSearchQuery(), holder.getPage());
+                    holder.getFilter(), holder.getSearchQuery(), holder.getPage());
         }
     }
 
@@ -827,7 +872,7 @@ public class WarpGuiManager implements Listener {
             openPlayerWarps(player, holder.getViewOwnerUuid(), holder.getViewOwnerName(), holder.getSort(), page);
         } else {
             openBrowser(player, holder.getScreen(), holder.getCategory(), holder.getSort(),
-                    holder.getSearchQuery(), page);
+                    holder.getFilter(), holder.getSearchQuery(), page);
         }
     }
 
@@ -836,7 +881,7 @@ public class WarpGuiManager implements Listener {
             openPlayerWarps(player, holder.getViewOwnerUuid(), holder.getViewOwnerName(), sort, 0);
         } else {
             openBrowser(player, holder.getScreen(), holder.getCategory(), sort,
-                    holder.getSearchQuery(), 0);
+                    holder.getFilter(), holder.getSearchQuery(), 0);
         }
     }
 

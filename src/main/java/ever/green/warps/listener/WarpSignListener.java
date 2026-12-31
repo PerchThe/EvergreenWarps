@@ -16,6 +16,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.SignChangeEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -61,6 +62,15 @@ public class WarpSignListener implements Listener {
         warps.handlePlayerQuit(event.getPlayer().getUniqueId());
         if (plugin.getDialogManager() != null) {
             plugin.getDialogManager().handlePlayerQuit(event.getPlayer().getUniqueId());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onFallDamage(EntityDamageEvent event) {
+        if (event.getCause() != EntityDamageEvent.DamageCause.FALL) return;
+        if (event.getEntity() instanceof Player player && warps.hasFallImmunity(player.getUniqueId())) {
+            event.setCancelled(true);
+            player.setFallDistance(0f);
         }
     }
 
@@ -111,7 +121,6 @@ public class WarpSignListener implements Listener {
         if (event.getHand() != EquipmentSlot.HAND) return;
         Block block = event.getClickedBlock();
         if (block == null || !(block.getState() instanceof Sign sign)) return;
-        if (event.getPlayer().isSneaking()) return;
 
         String warpName = extractWarpFromSide(sign.getSide(Side.FRONT));
         if (warpName == null) {
@@ -125,6 +134,12 @@ public class WarpSignListener implements Listener {
             return;
         }
         event.setCancelled(true);
+        if (event.getPlayer().isSneaking()) {
+            if (plugin.getWarpCommand() != null) {
+                plugin.getWarpCommand().sendWarpInfo(event.getPlayer(), opt.get());
+            }
+            return;
+        }
         warps.teleportPlayer(event.getPlayer(), opt.get());
     }
 

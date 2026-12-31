@@ -40,13 +40,13 @@ import java.util.UUID;
 public class WarpCommand implements CommandExecutor, TabCompleter {
 
     private static final Set<String> HUB_SINGLE_COMMANDS = Set.of(
-            "open", "menu", "hub", "my", "mine", "mywarps", "fav", "favs", "favourite", "favourites",
+            "open", "menu", "hub", "top", "my", "mine", "mywarps", "fav", "favs", "favourite", "favourites",
             "favorite", "favorites", "history", "visited", "visitedwarps", "recent", "search",
             "rtp", "random", "near", "help", "?"
     );
 
     private static final List<String> SUBCOMMANDS = List.of(
-            "open", "tp", "info", "list", "my", "fav", "history", "search", "rtp", "near",
+            "open", "tp", "top", "player", "info", "list", "my", "fav", "history", "search", "rtp", "near",
             "set", "remove", "manage", "settings", "desc", "category", "icon",
             "reposition", "relocate", "rename", "lock", "password", "rate",
             "ban", "unban", "whitelist", "setowner", "transfer", "sponsor",
@@ -54,7 +54,7 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
     );
 
     private static final Set<String> RESERVED_VERBS = Set.of(
-            "open", "menu", "hub", "tp", "visit", "go", "info", "list", "all",
+            "open", "menu", "hub", "tp", "visit", "go", "top", "player", "owner", "by", "info", "list", "all",
             "my", "mine", "mywarps", "fav", "favs", "favourite", "favourites", "favorite", "favorites",
             "history", "visited", "visitedwarps", "recent", "search", "find", "rtp", "random", "near",
             "set", "create", "remove", "delete", "del", "manage", "edit", "settings",
@@ -147,6 +147,35 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
                 plugin.getGuiManager().openBrowser(player, WarpGuiHolder.Screen.CATEGORY, cat, warps.getPlayerSort(player.getUniqueId()), null, 0);
                 return true;
             }
+            case "top" -> {
+                WarpSort sort = WarpSort.MONTHLY_VISITS;
+                if (args.length >= 2) {
+                    sort = switch (args[1].toLowerCase(Locale.ROOT)) {
+                        case "visits", "total", "all" -> WarpSort.VISITS;
+                        case "shops", "stocked" -> WarpSort.MOST_STOCKED;
+                        case "rating", "rated", "stars" -> WarpSort.RATING;
+                        case "fav", "favs", "favourites", "favorites" -> WarpSort.FAVOURITES;
+                        case "newest", "new" -> WarpSort.NEWEST;
+                        default -> WarpSort.MONTHLY_VISITS;
+                    };
+                }
+                plugin.getGuiManager().openBrowser(player, WarpGuiHolder.Screen.ALL, null, sort, null, 0);
+                return true;
+            }
+            case "player", "owner", "by" -> {
+                if (args.length < 2) {
+                    player.sendMessage(TextUtil.color(TextUtil.PREFIX + "Usage: &#7db597/" + plugin.getBaseCommand() + " player <username>"));
+                    return true;
+                }
+                Optional<UUID> ownerUuid = warps.resolveOwnerUuidByName(args[1]);
+                if (ownerUuid.isEmpty()) {
+                    player.sendMessage(TextUtil.color(TextUtil.PREFIX + "No player named &#7db597" + args[1] + " &fwas found."));
+                    return true;
+                }
+                String display = warps.resolveOwnerDisplayName(ownerUuid.get(), args[1]);
+                plugin.getGuiManager().openPlayerWarps(player, ownerUuid.get(), display, warps.getPlayerSort(player.getUniqueId()), 0);
+                return true;
+            }
             case "info" -> {
                 if (args.length < 2) {
                     player.sendMessage(TextUtil.color(TextUtil.PREFIX + "Usage: &#7db597/w info <warp>"));
@@ -166,6 +195,12 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
                     return true;
                 }
                 Optional<PlayerWarp> target = warps.getWarp(args[1]);
+                if (target.isEmpty()) {
+                    target = warps.findBestFuzzyWarp(player, args[1]);
+                    if (target.isPresent()) {
+                        player.sendMessage(TextUtil.color(TextUtil.PREFIX + "Closest match: &#48ab76" + target.get().getName() + "&f."));
+                    }
+                }
                 if (target.isEmpty()) {
                     player.sendMessage(TextUtil.color(TextUtil.PREFIX + "No warp named &#7db597" + args[1] + " &fwas found."));
                     return true;
@@ -647,7 +682,13 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
                 if (direct.isPresent()) {
                     warps.teleportPlayer(player, direct.get(), args.length >= 2 ? args[1] : null);
                 } else {
-                    player.sendMessage(TextUtil.color(TextUtil.PREFIX + "No warp named &#7db597" + first + " &fwas found. Try &#48ab76/w search " + first + "&f."));
+                    Optional<PlayerWarp> fuzzy = warps.findBestFuzzyWarp(player, first);
+                    if (fuzzy.isPresent()) {
+                        player.sendMessage(TextUtil.color(TextUtil.PREFIX + "Closest match: &#48ab76" + fuzzy.get().getName() + "&f."));
+                        warps.teleportPlayer(player, fuzzy.get(), args.length >= 2 ? args[1] : null);
+                    } else {
+                        player.sendMessage(TextUtil.color(TextUtil.PREFIX + "No warp named &#7db597" + first + " &fwas found. Try &#48ab76/w search " + first + "&f."));
+                    }
                 }
                 return true;
             }
@@ -952,7 +993,7 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
         return opt;
     }
 
-    private void sendWarpInfo(Player player, PlayerWarp w) {
+    public void sendWarpInfo(Player player, PlayerWarp w) {
         player.sendMessage(TextUtil.color("&8• &#48ab76" + w.getName() + " &8• &7by &f" + w.getOwnerName()));
         String rating = w.getRatingCount() > 0
                 ? String.format(Locale.US, "&e%.1f★ &7(%d)", w.getAverageRating(), w.getRatingCount())
@@ -1030,6 +1071,10 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
             return switch (sub) {
                 case "open", "menu", "hub" ->
                         filterPrefix(List.of("all", "shops", "community", "minigames", "others", "mywarps", "favourite", "visitedwarps"), args[1]);
+                case "top" ->
+                        filterPrefix(List.of("monthly", "visits", "shops", "rating", "favourites", "newest"), args[1]);
+                case "player", "owner", "by" ->
+                        filterPrefix(warps.getAllOwnerNames(), args[1]);
                 case "tp", "visit", "go", "info", "rate", "fav", "favourite", "favorite" ->
                         filterPrefix(warps.getAllWarps().stream().map(PlayerWarp::getName).toList(), args[1]);
                 case "sponsor" -> {

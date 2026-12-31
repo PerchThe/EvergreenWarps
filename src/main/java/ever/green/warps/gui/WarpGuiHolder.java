@@ -27,10 +27,25 @@ public class WarpGuiHolder implements InventoryHolder {
         SEARCH
     }
 
+    public enum WarpFilter {
+        ALL("All Warps"),
+        STOCKED_SHOPS("Stocked Shops"),
+        ONLINE_OWNERS("Online Owners");
+
+        private final String label;
+        WarpFilter(String label) { this.label = label; }
+        public String getLabel() { return label; }
+        public WarpFilter next() {
+            WarpFilter[] vals = values();
+            return vals[(ordinal() + 1) % vals.length];
+        }
+    }
+
     private Inventory inventory;
     private final Screen screen;
     private final WarpCategory category;
     private final WarpSort sort;
+    private final WarpFilter filter;
     private final String searchQuery;
     private final int page;
     private final int totalPages;
@@ -43,9 +58,15 @@ public class WarpGuiHolder implements InventoryHolder {
 
     public WarpGuiHolder(Screen screen, WarpCategory category, WarpSort sort,
                          String searchQuery, int page, int totalPages) {
+        this(screen, category, sort, WarpFilter.ALL, searchQuery, page, totalPages);
+    }
+
+    public WarpGuiHolder(Screen screen, WarpCategory category, WarpSort sort, WarpFilter filter,
+                         String searchQuery, int page, int totalPages) {
         this.screen = screen;
         this.category = category;
         this.sort = sort != null ? sort : WarpSort.VISITS;
+        this.filter = filter != null ? filter : WarpFilter.ALL;
         this.searchQuery = searchQuery;
         this.page = page;
         this.totalPages = Math.max(1, totalPages);
@@ -63,6 +84,7 @@ public class WarpGuiHolder implements InventoryHolder {
     public Screen getScreen() { return screen; }
     public WarpCategory getCategory() { return category; }
     public WarpSort getSort() { return sort; }
+    public WarpFilter getFilter() { return filter; }
     public String getSearchQuery() { return searchQuery; }
     public int getPage() { return page; }
     public int getTotalPages() { return totalPages; }

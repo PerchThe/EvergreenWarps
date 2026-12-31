@@ -224,6 +224,16 @@ public class WarpDialogManager {
                 }, cb))
                 .build());
 
+        buttons.add(ActionButton.builder(TextUtil.color("&#7db597Custom Icon Name"))
+                .tooltip(TextUtil.color("&#48ab76Type Any Item Icon\n&7Set any Minecraft item or block name\n&7without needing to hold it!\n\n&#7db597Click here &fto type an item name."))
+                .width(154)
+                .action(safeClick((res, aud) -> {
+                    if (aud instanceof Player p) {
+                        Bukkit.getScheduler().runTask(plugin, () -> openCustomIconDialog(p, warp, null));
+                    }
+                }, cb))
+                .build());
+
         buttons.add(ActionButton.builder(TextUtil.color("&#7db597Reset Icon to Head"))
                 .tooltip(TextUtil.color("&#48ab76Reset Warp Icon\n&7Resets the icon back to your player head.\n\n&#7db597Click here &fto reset."))
                 .width(154)
@@ -772,6 +782,24 @@ public class WarpDialogManager {
                     .build());
         }
 
+        long ownerPublicWarps = warps.getWarpsByOwner(warp.getOwnerUuid()).stream()
+                .filter(w -> !w.isLocked()).count();
+        if (ownerPublicWarps >= 2) {
+            buttons.add(ActionButton.builder(TextUtil.color("&#48ab76More by " + warp.getOwnerName() + " &8(&f" + ownerPublicWarps + "&8)"))
+                    .tooltip(TextUtil.color("&#48ab76" + warp.getOwnerName() + "'s Warps\n&7Browse all " + ownerPublicWarps + " public warps owned by &f" + warp.getOwnerName() + "&7.\n\n&#7db597Click here &fto browse!"))
+                    .width(150)
+                    .action(safeClick((res, aud) -> {
+                        if (aud instanceof Player p) {
+                            Bukkit.getScheduler().runTask(plugin, () -> {
+                                p.closeDialog();
+                                plugin.getGuiManager().openPlayerWarps(p, warp.getOwnerUuid(), warp.getOwnerName(),
+                                        warps.getPlayerSort(p.getUniqueId()), 0);
+                            });
+                        }
+                    }, cb))
+                    .build());
+        }
+
         buttons.add(ActionButton.builder(TextUtil.color("&8« &#7db597Back to Warps"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto return to the warps menu."))
                 .width(150)
@@ -1000,6 +1028,75 @@ public class WarpDialogManager {
                 .type(DialogType.multiAction(buttons, closeButton(), 2)));
 
         show(player, dialog, false);
+    }
+
+    public void openCustomIconDialog(Player player, PlayerWarp warp, String status) {
+        if (!ensureWarpStillExists(player, warp)) return;
+        List<DialogBody> bodies = new ArrayList<>();
+        bodies.add(headerBody(warps.resolveBaseIcon(warp), "&#48ab76Custom Icon: &#7db597" + warp.getName()));
+        bodies.add(DialogBody.plainMessage(TextUtil.color(
+                "&fType any Minecraft item or block name below.\n&7Examples: &#7db597cherry_sapling&7, &#7db597lantern&7, &#7db597beacon&7, &#7db597moss_block"), 320));
+        if (status != null) {
+            bodies.add(DialogBody.plainMessage(TextUtil.color(status), 320));
+        }
+
+        TextDialogInput input = DialogInput.text("icon_name", TextUtil.color("&#48ab76Item or Block Name"))
+                .width(280)
+                .maxLength(48)
+                .initial(warp.getIconMaterial() != null ? warp.getIconMaterial().toLowerCase(Locale.ROOT) : "")
+                .build();
+
+        ClickCallback.Options cb = opts();
+        List<ActionButton> buttons = List.of(
+                ActionButton.builder(TextUtil.color("&#48ab76Set Icon"))
+                        .tooltip(TextUtil.color("&#7db597Click here &fto apply this icon."))
+                        .width(150)
+                        .action(safeClick((res, aud) -> {
+                            if (aud instanceof Player p) {
+                                String raw = res.getText("icon_name");
+                                Bukkit.getScheduler().runTask(plugin, () -> {
+                                    if (!ensureWarpStillExists(p, warp)) return;
+                                    if (raw == null || raw.isBlank()) {
+                                        openCustomIconDialog(p, warp, "&cPlease enter a valid Minecraft item name.");
+                                        return;
+                                    }
+                                    String norm = raw.trim().toUpperCase(Locale.ROOT).replace(' ', '_');
+                                    if (norm.startsWith("MINECRAFT:")) {
+                                        norm = norm.substring("MINECRAFT:".length());
+                                    }
+                                    Material mat = Material.matchMaterial(norm);
+                                    if (mat == null || mat.isAir() || !mat.isItem()) {
+                                        openCustomIconDialog(p, warp, "&cUnknown or unobtainable item: &f" + raw.trim());
+                                        return;
+                                    }
+                                    WarpManager.ActionResult r = warps.setIconFromMaterial(warp, mat);
+                                    openManageWarp(p, warp, (r.ok() ? "&#48ab76✓ " : "&c✖ ") + r.message(), true);
+                                });
+                            }
+                        }, cb))
+                        .build(),
+                ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
+                        .tooltip(TextUtil.color("&#7db597Click here &fto return to Manage Warp."))
+                        .width(150)
+                        .action(safeClick((res, aud) -> {
+                            if (aud instanceof Player p) {
+                                Bukkit.getScheduler().runTask(plugin, () -> openManageWarp(p, warp, null, true));
+                            }
+                        }, cb))
+                        .build()
+        );
+
+        Dialog dialog = Dialog.create(b -> b.empty()
+                .base(DialogBase.builder(TextUtil.color("&8• &#48ab76Custom Warp Icon &8•"))
+                        .canCloseWithEscape(true)
+                        .pause(false)
+                        .afterAction(DialogBase.DialogAfterAction.NONE)
+                        .body(bodies)
+                        .inputs(List.of(input))
+                        .build())
+                .type(DialogType.multiAction(buttons, closeButton(), 2)));
+
+        show(player, dialog, status != null);
     }
 
     public void openRenameDialog(Player player, PlayerWarp warp, String status) {
