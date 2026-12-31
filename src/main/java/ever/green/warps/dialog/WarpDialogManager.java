@@ -445,7 +445,7 @@ public class WarpDialogManager {
                 .build());
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&8• &#48ab76Manage Warp &8•"))
+                .base(DialogBase.builder(TextUtil.color("&#48ab76Manage Warp"))
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -537,7 +537,7 @@ public class WarpDialogManager {
         );
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&8• &#48ab76Edit Description &8•"))
+                .base(DialogBase.builder(TextUtil.color("&#48ab76Edit Description"))
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -606,7 +606,7 @@ public class WarpDialogManager {
         }
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&8• &#48ab76Warp Category &8•"))
+                .base(DialogBase.builder(TextUtil.color("&#48ab76Warp Category"))
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -670,7 +670,7 @@ public class WarpDialogManager {
         );
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&8• &#48ab76Search Warps &8•"))
+                .base(DialogBase.builder(TextUtil.color("&#48ab76Search Warps"))
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -812,7 +812,7 @@ public class WarpDialogManager {
                 .build());
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&8• &#48ab76Rate Warp &8•"))
+                .base(DialogBase.builder(TextUtil.color("&#48ab76Rate Warp"))
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -877,7 +877,7 @@ public class WarpDialogManager {
         );
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&8• &#48ab76Warp Password &8•"))
+                .base(DialogBase.builder(TextUtil.color("&#48ab76Warp Password"))
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -944,7 +944,7 @@ public class WarpDialogManager {
         );
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&8• &#48ab76Warp Password &8•"))
+                .base(DialogBase.builder(TextUtil.color("&#48ab76Warp Password"))
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -1019,7 +1019,7 @@ public class WarpDialogManager {
         );
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&8• &#48ab76Warp Entry Fee &8•"))
+                .base(DialogBase.builder(TextUtil.color("&#48ab76Warp Entry Fee"))
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -1088,7 +1088,7 @@ public class WarpDialogManager {
         );
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&8• &#48ab76Custom Warp Icon &8•"))
+                .base(DialogBase.builder(TextUtil.color("&#48ab76Custom Warp Icon"))
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -1138,7 +1138,7 @@ public class WarpDialogManager {
         );
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&8• &#48ab76Rename Warp &8•"))
+                .base(DialogBase.builder(TextUtil.color("&#48ab76Rename Warp"))
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -1203,7 +1203,7 @@ public class WarpDialogManager {
         );
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&8• &#48ab76Transfer Warp &8•"))
+                .base(DialogBase.builder(TextUtil.color("&#48ab76Transfer Warp"))
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -1310,7 +1310,7 @@ public class WarpDialogManager {
                 .build());
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&8• &#48ab76Warp Bans &8•"))
+                .base(DialogBase.builder(TextUtil.color("&#48ab76Warp Bans"))
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -1414,7 +1414,7 @@ public class WarpDialogManager {
                 .build());
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&8• &#48ab76Warp Whitelist &8•"))
+                .base(DialogBase.builder(TextUtil.color("&#48ab76Warp Whitelist"))
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -1485,7 +1485,7 @@ public class WarpDialogManager {
                 .build());
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&8• &#48ab76Sponsor Warp &8•"))
+                .base(DialogBase.builder(TextUtil.color("&#48ab76Sponsor Warp"))
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -1568,7 +1568,7 @@ public class WarpDialogManager {
                 .build());
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&8• &#48ab76Sponsor Warp &8•"))
+                .base(DialogBase.builder(TextUtil.color("&#48ab76Sponsor Warp"))
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -1634,7 +1634,7 @@ public class WarpDialogManager {
         );
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&8• &cRemove Sponsor &8•"))
+                .base(DialogBase.builder(TextUtil.color("&cRemove Sponsor"))
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -1693,7 +1693,7 @@ public class WarpDialogManager {
                 .build());
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&8• &#48ab76Sort Warps &8•"))
+                .base(DialogBase.builder(TextUtil.color("&#48ab76Sort Warps"))
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -1763,7 +1763,7 @@ public class WarpDialogManager {
         );
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&8• &#48ab76Jump to Page &8•"))
+                .base(DialogBase.builder(TextUtil.color("&#48ab76Jump to Page"))
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -1856,7 +1856,7 @@ public class WarpDialogManager {
         );
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&8• &#48ab76Create Warp &8•"))
+                .base(DialogBase.builder(TextUtil.color("&#48ab76Create Warp"))
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -1924,7 +1924,7 @@ public class WarpDialogManager {
         );
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&8• &#48ab76Warp Statistics &8•"))
+                .base(DialogBase.builder(TextUtil.color("&#48ab76Warp Statistics"))
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -1974,7 +1974,7 @@ public class WarpDialogManager {
         );
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&8• &cConfirm Delete &8•"))
+                .base(DialogBase.builder(TextUtil.color("&cConfirm Delete"))
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
