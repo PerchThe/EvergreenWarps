@@ -1000,6 +1000,7 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
         player.sendMessage(TextUtil.color("&7Category: &#7db597" + w.getCategory().getDisplayName()
                 + " &8| &7Monthly: &#7db597" + String.format(Locale.US, "%,d", w.getMonthlyVisits())
                 + " &8| &7Total: &f" + String.format(Locale.US, "%,d", w.getVisits())
+                + " &8| &7Favourites: &f" + String.format(Locale.US, "%,d", w.getFavouriteCount())
                 + " &8| &7Rating: " + rating));
 
         String coords = String.format(Locale.US, "%d %d %d",

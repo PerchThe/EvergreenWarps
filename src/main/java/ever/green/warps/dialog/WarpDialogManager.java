@@ -708,6 +708,7 @@ public class WarpDialogManager {
                 : "&7No ratings yet";
         bodies.add(DialogBody.plainMessage(TextUtil.color(
                 "&7Owner: &f" + warp.getOwnerName() + " &8• &7Average: " + avg
+                        + " &8• &7Favourites: &f" + String.format(Locale.US, "%,d", warp.getFavouriteCount())
                         + (myRating != null ? "\n&7Your rating: &e" + "★".repeat(myRating) : "")), 320));
 
         String cannotRateReason = null;

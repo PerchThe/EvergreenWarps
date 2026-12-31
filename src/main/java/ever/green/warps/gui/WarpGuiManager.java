@@ -534,8 +534,10 @@ public class WarpGuiManager implements Listener {
         } else {
             lore.add("&7Rating: &8No ratings yet");
         }
+        boolean isFav = warp.isFavouritedBy(viewer.getUniqueId());
         lore.add("&7Monthly Visits: &#7db597" + String.format(Locale.US, "%,d", warp.getMonthlyVisits()));
         lore.add("&7Total Visits: &f" + String.format(Locale.US, "%,d", warp.getVisits()));
+        lore.add("&7Favourites: &f" + String.format(Locale.US, "%,d", warp.getFavouriteCount()) + (isFav ? " &e★" : ""));
         boolean ownerOnline = plugin.getHooks().isPlayerVisibleOnline(viewer, warp.getOwnerUuid());
         lore.add("&7Owner: &f" + warp.getOwnerName() + (ownerOnline ? " &#48ab76● Online" : ""));
         lore.add("&7Category: &#7db597" + warp.getCategory().getDisplayName());
@@ -565,7 +567,6 @@ public class WarpGuiManager implements Listener {
         } else {
             lore.add("&#7db597Right Click &fto rate / favourite");
         }
-        boolean isFav = warp.isFavouritedBy(viewer.getUniqueId());
         lore.add("&#7db597Shift Left &fto " + (isFav ? "remove from favourites" : "add to favourites"));
 
         if (showSponsorDetails && warp.isSponsorActive() && (warp.isOwner(viewer.getUniqueId()) || warps.isSponsorAdmin(viewer) || warps.hasAdminBypass(viewer))) {
