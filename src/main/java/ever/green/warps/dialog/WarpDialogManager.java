@@ -98,13 +98,18 @@ public class WarpDialogManager {
                 .build();
     }
 
-    private DialogBody headerBody(ItemStack icon, String text) {
+    private DialogBody headerIcon(ItemStack icon) {
         return DialogBody.item(icon != null && !icon.getType().isAir() ? icon : TextUtil.makeGlowingIcon(Material.COMPASS))
                 .showDecorations(false)
                 .showTooltip(false)
                 .width(20)
                 .height(20)
                 .build();
+    }
+
+    private void addHeader(List<DialogBody> bodies, ItemStack icon, String text) {
+        bodies.add(headerIcon(icon));
+        bodies.add(DialogBody.plainMessage(TextUtil.color(text), 320));
     }
 
     private ActionButton closeButton() {
@@ -165,7 +170,7 @@ public class WarpDialogManager {
         }
 
         List<DialogBody> bodies = new ArrayList<>();
-        bodies.add(headerBody(warps.resolveBaseIcon(warp), "&#48ab76Manage Warp: &#7db597" + warp.getName()));
+        addHeader(bodies, warps.resolveBaseIcon(warp), "&#48ab76Manage Warp: &#7db597" + warp.getName());
 
         String ratingText = warp.getRatingCount() > 0
                 ? String.format(Locale.US, "&e★ %.1f &7(%d)", warp.getAverageRating(), warp.getRatingCount())
@@ -443,7 +448,7 @@ public class WarpDialogManager {
                 .build());
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&#48ab76Manage Warp"))
+                .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -464,7 +469,7 @@ public class WarpDialogManager {
         int curVisible = draft == null ? 0 : TextUtil.stripColors(draft).length();
 
         List<DialogBody> bodies = new ArrayList<>();
-        bodies.add(headerBody(TextUtil.makeGlowingIcon(Material.WRITABLE_BOOK), "&#48ab76Description: &#7db597" + warp.getName()));
+        addHeader(bodies, TextUtil.makeGlowingIcon(Material.WRITABLE_BOOK), "&#48ab76Description: &#7db597" + warp.getName());
         bodies.add(DialogBody.plainMessage(TextUtil.color(
                 "&7Supports color codes (&a&l, &#48ab76hex&7), emojis & :sprites:. Max &f" + maxVisible
                         + " &7visible chars (&f" + curVisible + "/" + maxVisible + "&7). Leave blank to clear."), 320));
@@ -535,7 +540,7 @@ public class WarpDialogManager {
         );
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&#48ab76Edit Description"))
+                .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -560,7 +565,7 @@ public class WarpDialogManager {
         }
 
         List<DialogBody> bodies = new ArrayList<>();
-        bodies.add(headerBody(TextUtil.makeGlowingIcon(Material.COMPASS), "&#48ab76Categorize Warp: &#7db597" + warp.getName()));
+        addHeader(bodies, TextUtil.makeGlowingIcon(Material.COMPASS), "&#48ab76Categorize Warp: &#7db597" + warp.getName());
         bodies.add(DialogBody.plainMessage(TextUtil.color(
                 "&fChoose which category &#7db597" + warp.getName() + " &fbelongs in."), 310));
 
@@ -604,7 +609,7 @@ public class WarpDialogManager {
         }
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&#48ab76Warp Category"))
+                .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -621,7 +626,7 @@ public class WarpDialogManager {
 
     public void openSearchDialog(Player player, WarpCategory scopedCategory) {
         List<DialogBody> bodies = new ArrayList<>();
-        bodies.add(headerBody(TextUtil.makeGlowingIcon(Material.OAK_SIGN), "&#48ab76Search Player Warps"));
+        addHeader(bodies, TextUtil.makeGlowingIcon(Material.OAK_SIGN), "&#48ab76Search Player Warps");
         bodies.add(DialogBody.plainMessage(TextUtil.color(
                 "&7Search by warp name, owner, description, or category (handles typos!)."), 310));
 
@@ -668,7 +673,7 @@ public class WarpDialogManager {
         );
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&#48ab76Search Warps"))
+                .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -698,7 +703,7 @@ public class WarpDialogManager {
     public void openRateWarp(Player player, PlayerWarp warp, String status, boolean silent) {
         if (!ensureWarpStillExists(player, warp)) return;
         List<DialogBody> bodies = new ArrayList<>();
-        bodies.add(headerBody(warps.resolveBaseIcon(warp), "&#48ab76Rate Warp: &#7db597" + warp.getName()));
+        addHeader(bodies, warps.resolveBaseIcon(warp), "&#48ab76Rate Warp: &#7db597" + warp.getName());
 
         Integer myRating = warp.getRatings().get(player.getUniqueId());
         String avg = warp.getRatingCount() > 0
@@ -810,7 +815,7 @@ public class WarpDialogManager {
                 .build());
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&#48ab76Rate Warp"))
+                .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -831,7 +836,7 @@ public class WarpDialogManager {
 
     public void openPasswordPrompt(Player player, PlayerWarp warp, String status) {
         List<DialogBody> bodies = new ArrayList<>();
-        bodies.add(headerBody(TextUtil.makeGlowingIcon(Material.TRIPWIRE_HOOK), "&#48ab76Password Required: &#7db597" + warp.getName()));
+        addHeader(bodies, TextUtil.makeGlowingIcon(Material.TRIPWIRE_HOOK), "&#48ab76Password Required: &#7db597" + warp.getName());
         bodies.add(DialogBody.plainMessage(TextUtil.color(
                 "&fEnter the password for &#7db597" + warp.getName() + " &fto teleport."), 300));
         if (status != null) {
@@ -875,7 +880,7 @@ public class WarpDialogManager {
         );
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&#48ab76Warp Password"))
+                .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -889,7 +894,7 @@ public class WarpDialogManager {
 
     public void openSetPasswordDialog(Player player, PlayerWarp warp, String status) {
         List<DialogBody> bodies = new ArrayList<>();
-        bodies.add(headerBody(TextUtil.makeGlowingIcon(Material.TRIPWIRE_HOOK), "&#48ab76Set Password: &#7db597" + warp.getName()));
+        addHeader(bodies, TextUtil.makeGlowingIcon(Material.TRIPWIRE_HOOK), "&#48ab76Set Password: &#7db597" + warp.getName());
         bodies.add(DialogBody.plainMessage(TextUtil.color(
                 warp.hasPassword()
                         ? "&7This warp currently has a password set."
@@ -942,7 +947,7 @@ public class WarpDialogManager {
         );
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&#48ab76Warp Password"))
+                .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -960,7 +965,7 @@ public class WarpDialogManager {
 
     public void openSetCostDialog(Player player, PlayerWarp warp, String status) {
         List<DialogBody> bodies = new ArrayList<>();
-        bodies.add(headerBody(TextUtil.makeGlowingIcon(Material.GOLD_INGOT), "&#48ab76Entry Fee: &#7db597" + warp.getName()));
+        addHeader(bodies, TextUtil.makeGlowingIcon(Material.GOLD_INGOT), "&#48ab76Entry Fee: &#7db597" + warp.getName());
         bodies.add(DialogBody.plainMessage(TextUtil.color(
                 "&7Set a teleport fee paid directly to you when players visit (0 = Free)."), 310));
         if (status != null) bodies.add(DialogBody.plainMessage(TextUtil.color(status), 310));
@@ -1017,7 +1022,7 @@ public class WarpDialogManager {
         );
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&#48ab76Warp Entry Fee"))
+                .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -1032,7 +1037,7 @@ public class WarpDialogManager {
     public void openCustomIconDialog(Player player, PlayerWarp warp, String status) {
         if (!ensureWarpStillExists(player, warp)) return;
         List<DialogBody> bodies = new ArrayList<>();
-        bodies.add(headerBody(warps.resolveBaseIcon(warp), "&#48ab76Custom Icon: &#7db597" + warp.getName()));
+        addHeader(bodies, warps.resolveBaseIcon(warp), "&#48ab76Custom Icon: &#7db597" + warp.getName());
         bodies.add(DialogBody.plainMessage(TextUtil.color(
                 "&fType any Minecraft item or block name below.\n&7Examples: &#7db597cherry_sapling&7, &#7db597lantern&7, &#7db597beacon&7, &#7db597moss_block"), 320));
         if (status != null) {
@@ -1086,7 +1091,7 @@ public class WarpDialogManager {
         );
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&#48ab76Custom Warp Icon"))
+                .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -1100,7 +1105,7 @@ public class WarpDialogManager {
 
     public void openRenameDialog(Player player, PlayerWarp warp, String status) {
         List<DialogBody> bodies = new ArrayList<>();
-        bodies.add(headerBody(TextUtil.makeGlowingIcon(Material.NAME_TAG), "&#48ab76Rename Warp: &#7db597" + warp.getName()));
+        addHeader(bodies, TextUtil.makeGlowingIcon(Material.NAME_TAG), "&#48ab76Rename Warp: &#7db597" + warp.getName());
         if (status != null) bodies.add(DialogBody.plainMessage(TextUtil.color(status), 310));
 
         TextDialogInput input = DialogInput.text("new_name", TextUtil.color("&#48ab76New Warp Name"))
@@ -1136,7 +1141,7 @@ public class WarpDialogManager {
         );
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&#48ab76Rename Warp"))
+                .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -1150,7 +1155,7 @@ public class WarpDialogManager {
 
     public void openTransferDialog(Player player, PlayerWarp warp, String status) {
         List<DialogBody> bodies = new ArrayList<>();
-        bodies.add(headerBody(TextUtil.makeGlowingIcon(Material.PLAYER_HEAD), "&#48ab76Transfer Warp: &#7db597" + warp.getName()));
+        addHeader(bodies, TextUtil.makeGlowingIcon(Material.PLAYER_HEAD), "&#48ab76Transfer Warp: &#7db597" + warp.getName());
         bodies.add(DialogBody.plainMessage(TextUtil.color(
                 "&7Enter the username of the player who will become the new owner."), 310));
         if (status != null) bodies.add(DialogBody.plainMessage(TextUtil.color(status), 310));
@@ -1201,7 +1206,7 @@ public class WarpDialogManager {
         );
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&#48ab76Transfer Warp"))
+                .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -1219,7 +1224,7 @@ public class WarpDialogManager {
 
     public void openBansDialog(Player player, PlayerWarp warp, String status) {
         List<DialogBody> bodies = new ArrayList<>();
-        bodies.add(headerBody(TextUtil.makeGlowingIcon(Material.IRON_BARS), "&#48ab76Bans: &#7db597" + warp.getName()));
+        addHeader(bodies, TextUtil.makeGlowingIcon(Material.IRON_BARS), "&#48ab76Bans: &#7db597" + warp.getName());
         bodies.add(DialogBody.plainMessage(TextUtil.color(
                 "&7Banned players cannot visit or rate your warp. Click a player below to unban them."), 320));
         if (status != null) bodies.add(DialogBody.plainMessage(TextUtil.color(status), 320));
@@ -1308,7 +1313,7 @@ public class WarpDialogManager {
                 .build());
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&#48ab76Warp Bans"))
+                .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -1322,7 +1327,7 @@ public class WarpDialogManager {
 
     public void openWhitelistDialog(Player player, PlayerWarp warp, String status) {
         List<DialogBody> bodies = new ArrayList<>();
-        bodies.add(headerBody(TextUtil.makeGlowingIcon(Material.PAPER), "&#48ab76Whitelist: &#7db597" + warp.getName()));
+        addHeader(bodies, TextUtil.makeGlowingIcon(Material.PAPER), "&#48ab76Whitelist: &#7db597" + warp.getName());
         bodies.add(DialogBody.plainMessage(TextUtil.color(
                 "&7Whitelist mode is currently " + (warp.isWhitelistEnabled() ? "&#48ab76ON" : "&7OFF")
                         + "&7. Click a player below to remove them."), 320));
@@ -1412,7 +1417,7 @@ public class WarpDialogManager {
                 .build());
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&#48ab76Warp Whitelist"))
+                .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -1434,7 +1439,7 @@ public class WarpDialogManager {
         if (cfg == null) return;
 
         List<DialogBody> bodies = new ArrayList<>();
-        bodies.add(headerBody(TextUtil.makeGlowingIcon(Material.EMERALD), "&#48ab76Sponsor Slot #" + sponsorSlot));
+        addHeader(bodies, TextUtil.makeGlowingIcon(Material.EMERALD), "&#48ab76Sponsor Slot #" + sponsorSlot);
         bodies.add(DialogBody.plainMessage(TextUtil.color(
                 "&7Price: &#48ab76" + plugin.getHooks().formatMoney(cfg.price())
                         + " &8• &7Duration: &#7db597" + TextUtil.formatDuration(cfg.durationSeconds())
@@ -1483,7 +1488,7 @@ public class WarpDialogManager {
                 .build());
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&#48ab76Sponsor Warp"))
+                .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -1498,7 +1503,7 @@ public class WarpDialogManager {
     public void openSponsorSlotsForWarp(Player player, PlayerWarp warp, String status) {
         Map<Integer, PlayerWarp> active = warps.getActiveSponsors();
         List<DialogBody> bodies = new ArrayList<>();
-        bodies.add(headerBody(TextUtil.makeGlowingIcon(Material.EMERALD), "&#48ab76Sponsor: &#7db597" + warp.getName()));
+        addHeader(bodies, TextUtil.makeGlowingIcon(Material.EMERALD), "&#48ab76Sponsor: &#7db597" + warp.getName());
         bodies.add(DialogBody.plainMessage(TextUtil.color(
                 "&7Choose an open sponsor slot below to feature &f" + warp.getName() + " &7at the top of &f/" + plugin.getBaseCommand() + "&7."), 320));
         if (status != null) bodies.add(DialogBody.plainMessage(TextUtil.color(status), 320));
@@ -1566,7 +1571,7 @@ public class WarpDialogManager {
                 .build());
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&#48ab76Sponsor Warp"))
+                .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -1593,7 +1598,7 @@ public class WarpDialogManager {
         long remSec = Math.max(0L, (warp.getSponsorExpiresAt() - System.currentTimeMillis()) / 1000L);
 
         List<DialogBody> bodies = new ArrayList<>();
-        bodies.add(headerBody(TextUtil.makeGlowingIcon(Material.NETHER_STAR), "&cRemove Sponsor: &#7db597" + warp.getName()));
+        addHeader(bodies, TextUtil.makeGlowingIcon(Material.NETHER_STAR), "&cRemove Sponsor: &#7db597" + warp.getName());
         bodies.add(DialogBody.plainMessage(TextUtil.color(
                 "&fAre you sure you want to remove &#7db597" + warp.getName()
                         + " &ffrom Sponsor Slot &#7db597#" + slot + "&f?\n"
@@ -1632,7 +1637,7 @@ public class WarpDialogManager {
         );
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&cRemove Sponsor"))
+                .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -1649,7 +1654,7 @@ public class WarpDialogManager {
 
     public void openSortPickerDialog(Player player, WarpGuiHolder holder) {
         List<DialogBody> bodies = new ArrayList<>();
-        bodies.add(headerBody(TextUtil.makeGlowingIcon(Material.HOPPER), "&#48ab76Choose Warp Sort"));
+        addHeader(bodies, TextUtil.makeGlowingIcon(Material.HOPPER), "&#48ab76Choose Warp Sort");
 
         ClickCallback.Options cb = opts();
         List<ActionButton> buttons = new ArrayList<>();
@@ -1691,7 +1696,7 @@ public class WarpDialogManager {
                 .build());
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&#48ab76Sort Warps"))
+                .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -1707,7 +1712,7 @@ public class WarpDialogManager {
         int currentPage = holder.getPage() + 1;
 
         List<DialogBody> bodies = new ArrayList<>();
-        bodies.add(headerBody(TextUtil.makeGlowingIcon(Material.PAPER), "&#48ab76Jump to Page"));
+        addHeader(bodies, TextUtil.makeGlowingIcon(Material.PAPER), "&#48ab76Jump to Page");
         bodies.add(DialogBody.plainMessage(TextUtil.color(
                 "&7Enter a page number between &#48ab761 &7and &#48ab76" + totalPages + "&7 (currently on &f" + currentPage + "&7)."), 310));
         if (status != null) {
@@ -1761,7 +1766,7 @@ public class WarpDialogManager {
         );
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&#48ab76Jump to Page"))
+                .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -1787,7 +1792,7 @@ public class WarpDialogManager {
         org.bukkit.Location loc = player.getLocation();
 
         List<DialogBody> bodies = new ArrayList<>();
-        bodies.add(headerBody(TextUtil.makeGlowingIcon(Material.EMERALD), "&#48ab76Create Warp Here"));
+        addHeader(bodies, TextUtil.makeGlowingIcon(Material.EMERALD), "&#48ab76Create Warp Here");
         bodies.add(DialogBody.plainMessage(TextUtil.color(
                 "&7Slots used: &#7db597" + owned + " &8/ &#7db597" + limStr
                         + " &8• &7Here: &f" + TextUtil.prettyWorld(loc.getWorld().getName())
@@ -1854,7 +1859,7 @@ public class WarpDialogManager {
         );
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&#48ab76Create Warp"))
+                .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -1903,7 +1908,8 @@ public class WarpDialogManager {
         }
 
         List<DialogBody> bodies = List.of(
-                headerBody(warps.resolveBaseIcon(warp), "&#48ab76Warp Stats: &#7db597" + warp.getName()),
+                headerIcon(warps.resolveBaseIcon(warp)),
+                DialogBody.plainMessage(TextUtil.color("&#48ab76Warp Stats: &#7db597" + warp.getName()), 320),
                 DialogBody.plainMessage(TextUtil.color(overview.toString()), 330),
                 DialogBody.plainMessage(TextUtil.color(ratingLines.toString()), 330)
         );
@@ -1922,7 +1928,7 @@ public class WarpDialogManager {
         );
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&#48ab76Warp Statistics"))
+                .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
@@ -1939,7 +1945,7 @@ public class WarpDialogManager {
 
     public void openDeleteConfirm(Player player, PlayerWarp warp) {
         List<DialogBody> bodies = new ArrayList<>();
-        bodies.add(headerBody(TextUtil.makeGlowingIcon(Material.BARRIER), "&cDelete Warp: &#7db597" + warp.getName()));
+        addHeader(bodies, TextUtil.makeGlowingIcon(Material.BARRIER), "&cDelete Warp: &#7db597" + warp.getName());
         bodies.add(DialogBody.plainMessage(TextUtil.color(
                 "&fAre you sure you want to permanently delete &#7db597" + warp.getName()
                         + "&f?\n&7This will remove its ratings, visits, and settings and cannot be undone."), 320));
@@ -1972,7 +1978,7 @@ public class WarpDialogManager {
         );
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(TextUtil.color("&cConfirm Delete"))
+                .base(DialogBase.builder(net.kyori.adventure.text.Component.empty())
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
