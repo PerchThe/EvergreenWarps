@@ -109,7 +109,7 @@ public class WarpDialogManager {
 
     private void addHeader(List<DialogBody> bodies, ItemStack icon, String text) {
         bodies.add(headerIcon(icon));
-        bodies.add(DialogBody.plainMessage(TextUtil.color(text), 320));
+        bodies.add(DialogBody.plainMessage(TextUtil.color("&8• " + text + " &8•"), 320));
     }
 
     private ActionButton closeButton() {
@@ -1909,7 +1909,7 @@ public class WarpDialogManager {
 
         List<DialogBody> bodies = List.of(
                 headerIcon(warps.resolveBaseIcon(warp)),
-                DialogBody.plainMessage(TextUtil.color("&#48ab76Warp Stats: &#7db597" + warp.getName()), 320),
+                DialogBody.plainMessage(TextUtil.color("&8• &#48ab76Warp Stats: &#7db597" + warp.getName() + " &8•"), 320),
                 DialogBody.plainMessage(TextUtil.color(overview.toString()), 330),
                 DialogBody.plainMessage(TextUtil.color(ratingLines.toString()), 330)
         );
