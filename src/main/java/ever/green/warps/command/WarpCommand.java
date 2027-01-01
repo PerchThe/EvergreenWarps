@@ -1119,7 +1119,7 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
                     yield filterPrefix(List.of("remove", "1", "2", "3", "4", "5", "6", "7"), args[2]);
                 }
                 case "ban", "unban", "setowner", "transfer" ->
-                        filterPrefix(Bukkit.getOnlinePlayers().stream().map(Player::getName).toList(), args[2]);
+                        filterPrefix(visibleOnlineNames(sender), args[2]);
                 case "whitelist" -> filterPrefix(List.of("toggle", "add", "remove", "list"), args[2]);
                 case "admin" -> {
                     if (!sender.hasPermission("pw.admin") && !sender.hasPermission("pw.admin.*")) yield List.of();
@@ -1128,7 +1128,7 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
                         yield filterPrefix(Bukkit.getWorlds().stream().map(org.bukkit.World::getName).toList(), args[2]);
                     }
                     if (args[1].equalsIgnoreCase("removeall") || args[1].equalsIgnoreCase("transferall")) {
-                        yield filterPrefix(Bukkit.getOnlinePlayers().stream().map(Player::getName).toList(), args[2]);
+                        yield filterPrefix(visibleOnlineNames(sender), args[2]);
                     }
                     if (args[1].equalsIgnoreCase("audit")) {
                         yield filterPrefix(List.of("90", "180", "365"), args[2]);
@@ -1143,10 +1143,21 @@ public class WarpCommand implements CommandExecutor, TabCompleter {
         }
 
         if (args.length == 4 && sub.equals("whitelist")) {
-            return filterPrefix(Bukkit.getOnlinePlayers().stream().map(Player::getName).toList(), args[3]);
+            return filterPrefix(visibleOnlineNames(sender), args[3]);
         }
 
         return List.of();
+    }
+
+    private static List<String> visibleOnlineNames(CommandSender sender) {
+        Player viewer = sender instanceof Player p ? p : null;
+        List<String> names = new ArrayList<>();
+        for (Player online : Bukkit.getOnlinePlayers()) {
+            if (viewer == null || viewer.canSee(online)) {
+                names.add(online.getName());
+            }
+        }
+        return names;
     }
 
     private static List<String> filterPrefix(List<String> pool, String prefix) {
