@@ -1565,7 +1565,7 @@ public class WarpManager implements EvergreenWarpsAPI {
                     }
 
                     Player owner = Bukkit.getPlayer(warp.getOwnerUuid());
-                    if (owner != null && owner.isOnline() && owner.hasPermission("pw.warp.notify")) {
+                    if (owner != null && owner.isOnline() && hooks.shouldNotifyWarpVisit(owner)) {
                         owner.sendMessage(TextUtil.color(TextUtil.PREFIX + "&#7db597" + player.getName()
                                 + " &fvisited your warp &#48ab76" + warp.getName() + "&f."));
                     }

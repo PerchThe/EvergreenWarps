@@ -189,6 +189,26 @@ public class PluginHooks {
         return readEvergreenBoolPref(player, PDC_PARTICLE_TELEPORT, true);
     }
 
+    /**
+     * Checks whether the warp owner wants to receive visit notifications.
+     * Respects both explicit negation of {@code pw.warp.notify} and the /toggle
+     * {@code dm.toggle.warpnotify} opt-out permission (matching PreferencesDialogModule).
+     */
+    public boolean shouldNotifyWarpVisit(Player owner) {
+        if (owner == null || !owner.isOnline()) return false;
+        if (!owner.hasPermission("pw.warp.notify")) return false;
+        if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
+            try {
+                String res = me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(
+                        owner, "%luckperms_has_permission_dm.toggle.warpnotify%");
+                if (res != null && !res.contains("%")) {
+                    return !"yes".equalsIgnoreCase(res.trim());
+                }
+            } catch (Throwable ignored) {}
+        }
+        return !(owner.isPermissionSet("dm.toggle.warpnotify") && owner.hasPermission("dm.toggle.warpnotify"));
+    }
+
     private static boolean readEvergreenBoolPref(Player player, NamespacedKey key, boolean def) {
         if (player == null) return def;
         Byte val = player.getPersistentDataContainer().get(key, PersistentDataType.BYTE);
