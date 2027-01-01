@@ -109,6 +109,7 @@ public class WarpManager implements EvergreenWarpsAPI {
     private volatile long lastSkullsSaveAt = 0L;
 
     // Daily 7-warp random spotlight (1:1 with live category.yml leaderboard)
+    private final Object dailySpotlightLock = new Object();
     private volatile List<Integer> dailySpotlightIds = List.of();
     private volatile long dailySpotlightUpdatedAt = 0L;
 
@@ -445,46 +446,121 @@ public class WarpManager implements EvergreenWarpsAPI {
         } catch (Throwable ignored) {}
     }
 
+    private boolean isSpotlightEligible(PlayerWarp w) {
+        return w != null && !w.isLocked() && !w.hasPassword() && !w.isWhitelistEnabled() && !w.isSponsorActive();
+    }
+
+    private int getSpotlightSlotCount() {
+        int slotsCount = plugin.getConfig().getIntegerList("daily-spotlight.gui-slots").size();
+        return slotsCount > 0 ? slotsCount : 7;
+    }
+
     public void refreshDailySpotlight(boolean force) {
         if (!plugin.getConfig().getBoolean("daily-spotlight.enabled", true)) return;
         long intervalMs = Math.max(1L, plugin.getConfig().getLong("daily-spotlight.update-hours", 24L)) * 3_600_000L;
-        int slotsCount = plugin.getConfig().getIntegerList("daily-spotlight.gui-slots").size();
-        if (slotsCount <= 0) slotsCount = 7;
+        int slotsCount = getSpotlightSlotCount();
 
-        long now = System.currentTimeMillis();
-        if (!force && !dailySpotlightIds.isEmpty() && (now - dailySpotlightUpdatedAt) < intervalMs) {
-            return;
+        synchronized (dailySpotlightLock) {
+            long now = System.currentTimeMillis();
+            if (!force && !dailySpotlightIds.isEmpty() && (now - dailySpotlightUpdatedAt) < intervalMs) {
+                topUpDailySpotlightLocked(slotsCount);
+                return;
+            }
+
+            List<PlayerWarp> eligible = new ArrayList<>();
+            for (PlayerWarp w : byId.values()) {
+                if (isSpotlightEligible(w)) eligible.add(w);
+            }
+            Collections.shuffle(eligible);
+            List<Integer> picked = new ArrayList<>();
+            for (int i = 0; i < Math.min(slotsCount, eligible.size()); i++) {
+                picked.add(eligible.get(i).getId());
+            }
+            dailySpotlightIds = List.copyOf(picked);
+            dailySpotlightUpdatedAt = now;
+
+            String joined = String.join(",", picked.stream().map(String::valueOf).toList());
+            runAsync(() -> {
+                try {
+                    database.setMeta("daily_spotlight_ids", joined);
+                    database.setMeta("daily_spotlight_updated_at", String.valueOf(now));
+                } catch (SQLException ignored) {}
+            });
+        }
+    }
+
+    private List<PlayerWarp> topUpDailySpotlightLocked(int slotsCount) {
+        List<PlayerWarp> out = new ArrayList<>(slotsCount);
+        List<Integer> updatedIds = new ArrayList<>(slotsCount);
+        Set<Integer> seen = new java.util.HashSet<>();
+        boolean changed = false;
+
+        for (int id : dailySpotlightIds) {
+            if (updatedIds.size() >= slotsCount) {
+                changed = true;
+                break;
+            }
+            PlayerWarp w = byId.get(id);
+            if (isSpotlightEligible(w) && seen.add(id)) {
+                out.add(w);
+                updatedIds.add(id);
+            } else {
+                changed = true;
+            }
         }
 
-        List<PlayerWarp> eligible = new ArrayList<>();
-        for (PlayerWarp w : byId.values()) {
-            if (w.isLocked() || w.hasPassword() || w.isWhitelistEnabled() || w.isSponsorActive()) continue;
-            eligible.add(w);
+        if (out.size() < slotsCount) {
+            List<PlayerWarp> candidates = new ArrayList<>();
+            for (PlayerWarp w : byId.values()) {
+                if (isSpotlightEligible(w) && !seen.contains(w.getId())) {
+                    candidates.add(w);
+                }
+            }
+            if (!candidates.isEmpty()) {
+                Collections.shuffle(candidates);
+                for (PlayerWarp w : candidates) {
+                    if (out.size() >= slotsCount) break;
+                    out.add(w);
+                    updatedIds.add(w.getId());
+                    seen.add(w.getId());
+                    changed = true;
+                }
+            }
         }
-        Collections.shuffle(eligible);
-        List<Integer> picked = new ArrayList<>();
-        for (int i = 0; i < Math.min(slotsCount, eligible.size()); i++) {
-            picked.add(eligible.get(i).getId());
-        }
-        dailySpotlightIds = picked;
-        dailySpotlightUpdatedAt = now;
 
-        String joined = String.join(",", picked.stream().map(String::valueOf).toList());
-        runAsync(() -> {
-            try {
-                database.setMeta("daily_spotlight_ids", joined);
-                database.setMeta("daily_spotlight_updated_at", String.valueOf(now));
-            } catch (SQLException ignored) {}
-        });
+        if (changed) {
+            dailySpotlightIds = List.copyOf(updatedIds);
+            String joined = String.join(",", updatedIds.stream().map(String::valueOf).toList());
+            runAsync(() -> {
+                try {
+                    database.setMeta("daily_spotlight_ids", joined);
+                } catch (SQLException ignored) {}
+            });
+        }
+        return out;
     }
 
     public List<PlayerWarp> getDailySpotlightWarps() {
-        List<PlayerWarp> out = new ArrayList<>();
-        for (int id : dailySpotlightIds) {
-            PlayerWarp w = byId.get(id);
-            if (w != null && !w.isLocked()) out.add(w);
+        int slotsCount = getSpotlightSlotCount();
+        // Fast path: all slots still present and eligible
+        List<Integer> current = dailySpotlightIds;
+        if (current.size() == slotsCount) {
+            List<PlayerWarp> out = new ArrayList<>(slotsCount);
+            boolean allValid = true;
+            for (int id : current) {
+                PlayerWarp w = byId.get(id);
+                if (isSpotlightEligible(w)) {
+                    out.add(w);
+                } else {
+                    allValid = false;
+                    break;
+                }
+            }
+            if (allValid) return out;
         }
-        return out;
+        synchronized (dailySpotlightLock) {
+            return topUpDailySpotlightLocked(slotsCount);
+        }
     }
 
     // ---- Monthly Visits Automatic Reset ----
