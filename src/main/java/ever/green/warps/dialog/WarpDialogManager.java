@@ -113,7 +113,7 @@ public class WarpDialogManager {
     }
 
     private ActionButton closeButton() {
-        return ActionButton.builder(TextUtil.color("&cClose"))
+        return ActionButton.builder(TextUtil.color("&#ffb3b3Close"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto close this menu."))
                 .width(120)
                 .action(safeClick((res, aud) -> {
@@ -190,7 +190,7 @@ public class WarpDialogManager {
         ClickCallback.Options cb = opts();
         List<ActionButton> buttons = new ArrayList<>();
 
-        buttons.add(ActionButton.builder(TextUtil.color("&#48ab76Edit Description"))
+        buttons.add(ActionButton.builder(TextUtil.color("&fEdit Description"))
                 .tooltip(TextUtil.colorWithSprites("&#48ab76Warp Description\n&7Current: &f"
                         + (warp.getDescription() != null ? warp.getDescription() : "None")
                         + "\n\n&#7db597Click here &fto edit with live preview!"))
@@ -202,7 +202,7 @@ public class WarpDialogManager {
                 }, cb))
                 .build());
 
-        buttons.add(ActionButton.builder(TextUtil.color("&#48ab76Change Category"))
+        buttons.add(ActionButton.builder(TextUtil.color("&fChange Category"))
                 .tooltip(TextUtil.color("&#48ab76Warp Category\n&7Current: &#7db597" + warp.getCategory().getDisplayName()
                         + "\n\n&#7db597Click here &fto choose a category!"))
                 .width(154)
@@ -213,7 +213,7 @@ public class WarpDialogManager {
                 }, cb))
                 .build());
 
-        buttons.add(ActionButton.builder(TextUtil.color("&#7db597Set Icon (Held Item)"))
+        buttons.add(ActionButton.builder(TextUtil.color("&fSet Icon (Held Item)"))
                 .tooltip(TextUtil.color("&#48ab76Custom Warp Icon\n&7Uses the item in your main hand.\n\n&#7db597Click here &fto set!"))
                 .width(154)
                 .action(safeClick((res, aud) -> {
@@ -227,7 +227,7 @@ public class WarpDialogManager {
                 }, cb))
                 .build());
 
-        buttons.add(ActionButton.builder(TextUtil.color("&#7db597Custom Icon Name"))
+        buttons.add(ActionButton.builder(TextUtil.color("&fCustom Icon Name"))
                 .tooltip(TextUtil.color("&#48ab76Type Any Item Icon\n&7Set any Minecraft item or block name\n&7without needing to hold it!\n\n&#7db597Click here &fto type an item name."))
                 .width(154)
                 .action(safeClick((res, aud) -> {
@@ -237,7 +237,7 @@ public class WarpDialogManager {
                 }, cb))
                 .build());
 
-        buttons.add(ActionButton.builder(TextUtil.color("&#7db597Reset Icon to Head"))
+        buttons.add(ActionButton.builder(TextUtil.color("&#d4d4d4Reset Icon to Head"))
                 .tooltip(TextUtil.color("&#48ab76Reset Warp Icon\n&7Resets the icon back to your player head.\n\n&#7db597Click here &fto reset."))
                 .width(154)
                 .action(safeClick((res, aud) -> {
@@ -251,7 +251,7 @@ public class WarpDialogManager {
                 }, cb))
                 .build());
 
-        buttons.add(ActionButton.builder(TextUtil.color("&#48ab76Relocate Here"))
+        buttons.add(ActionButton.builder(TextUtil.color("&fRelocate Here"))
                 .tooltip(TextUtil.color("&#48ab76Relocate Warp\n&7Moves &f" + warp.getName() + " &7to where you are standing.\n\n&#7db597Click here &fto relocate!"))
                 .width(154)
                 .action(safeClick((res, aud) -> {
@@ -265,7 +265,7 @@ public class WarpDialogManager {
                 }, cb))
                 .build());
 
-        buttons.add(ActionButton.builder(TextUtil.color("&#48ab76Rename Warp"))
+        buttons.add(ActionButton.builder(TextUtil.color("&fRename Warp"))
                 .tooltip(TextUtil.color("&#48ab76Rename Warp\n&7Change the name of this warp.\n\n&#7db597Click here &fto rename!"))
                 .width(154)
                 .action(safeClick((res, aud) -> {
@@ -278,7 +278,7 @@ public class WarpDialogManager {
                 }, cb))
                 .build());
 
-        String lockLabel = warp.isLocked() ? "&cLocked: ON" : "&#7db597Locked: OFF";
+        String lockLabel = warp.isLocked() ? "&#ffb3b3✖ &fLocked: ON" : "&fLocked: &#d4d4d4OFF";
         buttons.add(ActionButton.builder(TextUtil.color(lockLabel))
                 .tooltip(TextUtil.color("&#48ab76Warp Lock\n&7When locked, only you can teleport here.\n\n&#7db597Click here &fto toggle!"))
                 .width(154)
@@ -293,7 +293,7 @@ public class WarpDialogManager {
                 }, cb))
                 .build());
 
-        String wlLabel = warp.isWhitelistEnabled() ? "&#48ab76Whitelist: ON" : "&7Whitelist: OFF";
+        String wlLabel = warp.isWhitelistEnabled() ? "&#98fbcb✔ &fWhitelist: ON" : "&fWhitelist: &#d4d4d4OFF";
         buttons.add(ActionButton.builder(TextUtil.color(wlLabel))
                 .tooltip(TextUtil.color("&#48ab76Whitelist Mode\n&7When enabled, only whitelisted players can visit.\n\n&#7db597Click here &fto toggle!"))
                 .width(154)
@@ -308,7 +308,7 @@ public class WarpDialogManager {
                 }, cb))
                 .build());
 
-        String pwLabel = warp.hasPassword() ? "&ePassword: Set" : "&7Password: None";
+        String pwLabel = warp.hasPassword() ? "&ePassword: Set" : "&fPassword: &#d4d4d4None";
         buttons.add(ActionButton.builder(TextUtil.color(pwLabel))
                 .tooltip(TextUtil.color("&#48ab76Warp Password\n&7Require a password before players teleport.\n\n&#7db597Click here &fto set or clear!"))
                 .width(154)
@@ -319,7 +319,7 @@ public class WarpDialogManager {
                 }, cb))
                 .build());
 
-        String mapLabel = warp.isHiddenOnMap() ? "&7Web Map Pin: OFF" : "&#48ab76Web Map Pin: ON";
+        String mapLabel = warp.isHiddenOnMap() ? "&fWeb Map Pin: &#d4d4d4OFF" : "&#98fbcb✔ &fWeb Map Pin: ON";
         buttons.add(ActionButton.builder(TextUtil.color(mapLabel))
                 .tooltip(TextUtil.color("&#48ab76Web Map Visibility\n&7Controls whether this warp shows a pin on the live web map.\n&fCurrently: " + (warp.isHiddenOnMap() ? "&cHidden" : "&#48ab76Visible") + "\n\n&#7db597Click here &fto toggle!"))
                 .width(154)
@@ -336,7 +336,7 @@ public class WarpDialogManager {
 
         if (plugin.getHooks().isShopFinderAvailable()) {
             boolean excluded = plugin.getHooks().isExcludedFromWtb(warp.getName());
-            String wtbLabel = excluded ? "&7Show in /wtb: OFF" : "&#48ab76Show in /wtb: ON";
+            String wtbLabel = excluded ? "&fShow in /wtb: &#d4d4d4OFF" : "&#98fbcb✔ &fShow in /wtb: ON";
             buttons.add(ActionButton.builder(TextUtil.color(wtbLabel))
                     .tooltip(TextUtil.color("&#48ab76Shop Finder (/wtb)\n&7Controls whether nearby chest shops can link to this warp in &f/wtb&7.\n&fCurrently: " + (excluded ? "&cExcluded" : "&#48ab76Included") + "\n\n&#7db597Click here &fto toggle!"))
                     .width(154)
@@ -353,7 +353,7 @@ public class WarpDialogManager {
                     .build());
         }
 
-        buttons.add(ActionButton.builder(TextUtil.color("&#7db597Warp Stats"))
+        buttons.add(ActionButton.builder(TextUtil.color("&fWarp Stats"))
                 .tooltip(TextUtil.color("&#48ab76Warp Statistics\n&7View visits, favourites, rating breakdown,\n&7and sponsor status.\n\n&#7db597Click here &fto view stats!"))
                 .width(154)
                 .action(safeClick((res, aud) -> {
@@ -364,7 +364,7 @@ public class WarpDialogManager {
                 .build());
 
         if (plugin.getConfig().getBoolean("general.allow-warp-cost", false)) {
-            buttons.add(ActionButton.builder(TextUtil.color("&#7db597Entry Fee: &f" + (warp.getCost() > 0 ? plugin.getHooks().formatMoney(warp.getCost()) : "Free")))
+            buttons.add(ActionButton.builder(TextUtil.color("&fEntry Fee: &#b8f2d0" + (warp.getCost() > 0 ? plugin.getHooks().formatMoney(warp.getCost()) : "Free")))
                     .tooltip(TextUtil.color("&#48ab76Teleport Entry Fee\n&7Charge visitors a fee paid to you.\n\n&#7db597Click here &fto change!"))
                     .width(154)
                     .action(safeClick((res, aud) -> {
@@ -375,7 +375,7 @@ public class WarpDialogManager {
                     .build());
         }
 
-        buttons.add(ActionButton.builder(TextUtil.color("&#7db597Manage Bans &8(&f" + warp.getBanned().size() + "&8)"))
+        buttons.add(ActionButton.builder(TextUtil.color("&fManage Bans &#d4d4d4(" + warp.getBanned().size() + ")"))
                 .tooltip(TextUtil.color("&#48ab76Warp Bans\n&7Banned players cannot visit or rate your warp.\n\n&#7db597Click here &fto manage bans!"))
                 .width(154)
                 .action(safeClick((res, aud) -> {
@@ -385,7 +385,7 @@ public class WarpDialogManager {
                 }, cb))
                 .build());
 
-        buttons.add(ActionButton.builder(TextUtil.color("&#7db597Manage Whitelist &8(&f" + warp.getWhitelisted().size() + "&8)"))
+        buttons.add(ActionButton.builder(TextUtil.color("&fManage Whitelist &#d4d4d4(" + warp.getWhitelisted().size() + ")"))
                 .tooltip(TextUtil.color("&#48ab76Warp Whitelist\n&7Add or remove players allowed while whitelist is ON.\n\n&#7db597Click here &fto manage whitelist!"))
                 .width(154)
                 .action(safeClick((res, aud) -> {
@@ -395,7 +395,7 @@ public class WarpDialogManager {
                 }, cb))
                 .build());
 
-        buttons.add(ActionButton.builder(TextUtil.color(warp.isSponsorActive() ? "&e★ Sponsored (#" + warp.getSponsorSlot() + ")" : "&#48ab76Sponsor Warp"))
+        buttons.add(ActionButton.builder(TextUtil.color(warp.isSponsorActive() ? "&e★ Sponsored (#" + warp.getSponsorSlot() + ")" : "&fSponsor Warp"))
                 .tooltip(TextUtil.color("&#48ab76Sponsor Warp\n&7Pin this warp at the top of &f/" + plugin.getBaseCommand() + "&7!\n\n&#7db597Click here &fto view sponsor slots!"))
                 .width(154)
                 .action(safeClick((res, aud) -> {
@@ -406,7 +406,7 @@ public class WarpDialogManager {
                 .build());
 
         if (warp.isSponsorActive()) {
-            buttons.add(ActionButton.builder(TextUtil.color("&cRemove Sponsor"))
+            buttons.add(ActionButton.builder(TextUtil.color("&#ffb3b3Remove Sponsor"))
                     .tooltip(TextUtil.color("&cRemove Sponsored Warp\n&7Removes &f" + warp.getName() + " &7from Sponsor Slot &#7db597#" + warp.getSponsorSlot() + "&7.\n&cNo refund will be given.\n\n&#7db597Click here &fto remove sponsor."))
                     .width(154)
                     .action(safeClick((res, aud) -> {
@@ -417,7 +417,7 @@ public class WarpDialogManager {
                     .build());
         }
 
-        buttons.add(ActionButton.builder(TextUtil.color("&#7db597Transfer Ownership"))
+        buttons.add(ActionButton.builder(TextUtil.color("&fTransfer Ownership"))
                 .tooltip(TextUtil.color("&#48ab76Transfer Warp\n&7Give ownership of this warp to another player.\n\n&#7db597Click here &fto transfer."))
                 .width(154)
                 .action(safeClick((res, aud) -> {
@@ -427,7 +427,7 @@ public class WarpDialogManager {
                 }, cb))
                 .build());
 
-        buttons.add(ActionButton.builder(TextUtil.color("&cDelete Warp"))
+        buttons.add(ActionButton.builder(TextUtil.color("&#ffb3b3Delete Warp"))
                 .tooltip(TextUtil.color("&cPermanently delete &f" + warp.getName() + "&c.\n\n&#7db597Click here &fto confirm."))
                 .width(154)
                 .action(safeClick((res, aud) -> {
@@ -437,7 +437,7 @@ public class WarpDialogManager {
                 }, cb))
                 .build());
 
-        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back to Warps"))
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&#b8f2d0« &fBack to Warps"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto return to the warps menu."))
                 .width(160)
                 .action(safeClick((res, aud) -> {
@@ -490,7 +490,7 @@ public class WarpDialogManager {
 
         ClickCallback.Options cb = opts();
         List<ActionButton> buttons = List.of(
-                ActionButton.builder(TextUtil.color("&#48ab76Save Description"))
+                ActionButton.builder(TextUtil.color("&#98fbcb✔ &fSave Description"))
                         .tooltip(TextUtil.color("&#7db597Click here &fto save!"))
                         .width(150)
                         .action(safeClick((res, aud) -> {
@@ -505,7 +505,7 @@ public class WarpDialogManager {
                             }
                         }, cb))
                         .build(),
-                ActionButton.builder(TextUtil.color("&#7db597Live Preview"))
+                ActionButton.builder(TextUtil.color("&fLive Preview"))
                         .tooltip(TextUtil.color("&#7db597Click here &fto preview colors before saving."))
                         .width(150)
                         .action(safeClick((res, aud) -> {
@@ -515,7 +515,7 @@ public class WarpDialogManager {
                             }
                         }, cb))
                         .build(),
-                ActionButton.builder(TextUtil.color("&7Clear Description"))
+                ActionButton.builder(TextUtil.color("&#d4d4d4Clear Description"))
                         .tooltip(TextUtil.color("&#7db597Click here &fto remove the description."))
                         .width(150)
                         .action(safeClick((res, aud) -> {
@@ -530,7 +530,7 @@ public class WarpDialogManager {
                         .build()
         );
 
-        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&#b8f2d0« &fBack"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto return to Manage Warp."))
                 .width(160)
                 .action(safeClick((res, aud) -> {
@@ -574,7 +574,7 @@ public class WarpDialogManager {
         List<ActionButton> buttons = new ArrayList<>();
         for (WarpCategory cat : WarpCategory.values()) {
             boolean current = warp.getCategory() == cat;
-            String label = (current ? "&#48ab76✓ " : "&#48ab76") + cat.getDisplayName();
+            String label = (current ? "&#98fbcb✔ &f" : "&f") + cat.getDisplayName();
             buttons.add(ActionButton.builder(TextUtil.color(label))
                     .tooltip(TextUtil.color("&#48ab76" + cat.getDisplayName() + "\n&7" + cat.getDescription()
                             + (current ? "\n\n&#48ab76Currently selected" : "\n\n&#7db597Click here &fto assign.")))
@@ -598,7 +598,7 @@ public class WarpDialogManager {
         }
 
         ActionButton exitBtn = returnToManage
-                ? ActionButton.builder(TextUtil.color("&8« &#7db597Back to Manage"))
+                ? ActionButton.builder(TextUtil.color("&#b8f2d0« &fBack to Manage"))
                         .tooltip(TextUtil.color("&#7db597Click here &fto return to Manage Warp."))
                         .width(160)
                         .action(safeClick((res, aud) -> {
@@ -639,7 +639,7 @@ public class WarpDialogManager {
 
         ClickCallback.Options cb = opts();
         List<ActionButton> buttons = List.of(
-                ActionButton.builder(TextUtil.color("&#48ab76Search"))
+                ActionButton.builder(TextUtil.color("&fSearch"))
                         .tooltip(TextUtil.color("&#7db597Click here &fto filter matching warps!"))
                         .width(180)
                         .action(safeClick((res, aud) -> {
@@ -661,7 +661,7 @@ public class WarpDialogManager {
                         .build()
         );
 
-        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back to Warps"))
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&#b8f2d0« &fBack to Warps"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto return to the warps menu."))
                 .width(160)
                 .action(safeClick((res, aud) -> {
@@ -758,7 +758,7 @@ public class WarpDialogManager {
         }
 
         boolean isFav = warp.isFavouritedBy(player.getUniqueId());
-        buttons.add(ActionButton.builder(TextUtil.color(isFav ? "&e★ Favourited" : "&#7db597Add to Favourites"))
+        buttons.add(ActionButton.builder(TextUtil.color(isFav ? "&e★ Favourited" : "&fAdd to Favourites"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto " + (isFav ? "remove from" : "add to") + " favourites."))
                 .width(150)
                 .action(safeClick((res, aud) -> {
@@ -773,7 +773,7 @@ public class WarpDialogManager {
                 .build());
 
         if (myRating != null) {
-            buttons.add(ActionButton.builder(TextUtil.color("&7Remove My Rating"))
+            buttons.add(ActionButton.builder(TextUtil.color("&#d4d4d4Remove My Rating"))
                     .tooltip(TextUtil.color("&#7db597Click here &fto clear your rating."))
                     .width(150)
                     .action(safeClick((res, aud) -> {
@@ -791,7 +791,7 @@ public class WarpDialogManager {
         long ownerPublicWarps = warps.getWarpsByOwner(warp.getOwnerUuid()).stream()
                 .filter(w -> !w.isLocked()).count();
         if (ownerPublicWarps >= 2) {
-            buttons.add(ActionButton.builder(TextUtil.color("&#48ab76More by " + warp.getOwnerName() + " &8(&f" + ownerPublicWarps + "&8)"))
+            buttons.add(ActionButton.builder(TextUtil.color("&fMore by " + warp.getOwnerName() + " &#d4d4d4(" + ownerPublicWarps + ")"))
                     .tooltip(TextUtil.color("&#48ab76" + warp.getOwnerName() + "'s Warps\n&7Browse all " + ownerPublicWarps + " public warps owned by &f" + warp.getOwnerName() + "&7.\n\n&#7db597Click here &fto browse!"))
                     .width(150)
                     .action(safeClick((res, aud) -> {
@@ -806,7 +806,7 @@ public class WarpDialogManager {
                     .build());
         }
 
-        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back to Warps"))
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&#b8f2d0« &fBack to Warps"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto return to the warps menu."))
                 .width(160)
                 .action(safeClick((res, aud) -> {
@@ -853,7 +853,7 @@ public class WarpDialogManager {
 
         ClickCallback.Options cb = opts();
         List<ActionButton> buttons = List.of(
-                ActionButton.builder(TextUtil.color("&#48ab76Unlock & Teleport"))
+                ActionButton.builder(TextUtil.color("&#98fbcb✔ &fUnlock & Teleport"))
                         .tooltip(TextUtil.color("&#7db597Click here &fto enter password and teleport!"))
                         .width(180)
                         .action(safeClick((res, aud) -> {
@@ -872,7 +872,7 @@ public class WarpDialogManager {
                         .build()
         );
 
-        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back to Warps"))
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&#b8f2d0« &fBack to Warps"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto return to the warps menu."))
                 .width(160)
                 .action(safeClick((res, aud) -> {
@@ -912,7 +912,7 @@ public class WarpDialogManager {
 
         ClickCallback.Options cb = opts();
         List<ActionButton> buttons = List.of(
-                ActionButton.builder(TextUtil.color("&#48ab76Save Password"))
+                ActionButton.builder(TextUtil.color("&#98fbcb✔ &fSave Password"))
                         .width(150)
                         .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
@@ -927,7 +927,7 @@ public class WarpDialogManager {
                             }
                         }, cb))
                         .build(),
-                ActionButton.builder(TextUtil.color("&7Remove Password"))
+                ActionButton.builder(TextUtil.color("&#d4d4d4Remove Password"))
                         .width(150)
                         .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
@@ -941,7 +941,7 @@ public class WarpDialogManager {
                         .build()
         );
 
-        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&#b8f2d0« &fBack"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto return to Manage Warp."))
                 .width(160)
                 .action(safeClick((res, aud) -> {
@@ -983,7 +983,7 @@ public class WarpDialogManager {
 
         ClickCallback.Options cb = opts();
         List<ActionButton> buttons = List.of(
-                ActionButton.builder(TextUtil.color("&#48ab76Save Fee"))
+                ActionButton.builder(TextUtil.color("&#98fbcb✔ &fSave Fee"))
                         .width(150)
                         .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
@@ -1005,7 +1005,7 @@ public class WarpDialogManager {
                             }
                         }, cb))
                         .build(),
-                ActionButton.builder(TextUtil.color("&7Set Free ($0)"))
+                ActionButton.builder(TextUtil.color("&#d4d4d4Set Free ($0)"))
                         .width(150)
                         .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
@@ -1018,7 +1018,7 @@ public class WarpDialogManager {
                         .build()
         );
 
-        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&#b8f2d0« &fBack"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto return to Manage Warp."))
                 .width(160)
                 .action(safeClick((res, aud) -> {
@@ -1059,7 +1059,7 @@ public class WarpDialogManager {
 
         ClickCallback.Options cb = opts();
         List<ActionButton> buttons = List.of(
-                ActionButton.builder(TextUtil.color("&#48ab76Set Icon"))
+                ActionButton.builder(TextUtil.color("&#98fbcb✔ &fSet Icon"))
                         .tooltip(TextUtil.color("&#7db597Click here &fto apply this icon."))
                         .width(180)
                         .action(safeClick((res, aud) -> {
@@ -1088,7 +1088,7 @@ public class WarpDialogManager {
                         .build()
         );
 
-        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&#b8f2d0« &fBack"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto return to Manage Warp."))
                 .width(160)
                 .action(safeClick((res, aud) -> {
@@ -1124,7 +1124,7 @@ public class WarpDialogManager {
 
         ClickCallback.Options cb = opts();
         List<ActionButton> buttons = List.of(
-                ActionButton.builder(TextUtil.color("&#48ab76Rename"))
+                ActionButton.builder(TextUtil.color("&#98fbcb✔ &fRename"))
                         .width(180)
                         .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
@@ -1140,7 +1140,7 @@ public class WarpDialogManager {
                         .build()
         );
 
-        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&#b8f2d0« &fBack"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto return to Manage Warp."))
                 .width(160)
                 .action(safeClick((res, aud) -> {
@@ -1178,7 +1178,7 @@ public class WarpDialogManager {
 
         ClickCallback.Options cb = opts();
         List<ActionButton> buttons = List.of(
-                ActionButton.builder(TextUtil.color("&#48ab76Transfer Ownership"))
+                ActionButton.builder(TextUtil.color("&#98fbcb✔ &fTransfer Ownership"))
                         .width(180)
                         .action(safeClick((res, aud) -> {
                             if (aud instanceof Player p) {
@@ -1207,7 +1207,7 @@ public class WarpDialogManager {
                         .build()
         );
 
-        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&#b8f2d0« &fBack"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto return to Manage Warp."))
                 .width(160)
                 .action(safeClick((res, aud) -> {
@@ -1250,7 +1250,7 @@ public class WarpDialogManager {
         ClickCallback.Options cb = opts();
         List<ActionButton> buttons = new ArrayList<>();
 
-        buttons.add(ActionButton.builder(TextUtil.color("&cBan Player"))
+        buttons.add(ActionButton.builder(TextUtil.color("&#ffb3b3Ban Player"))
                 .width(150)
                 .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
@@ -1273,7 +1273,7 @@ public class WarpDialogManager {
                 }, cb))
                 .build());
 
-        buttons.add(ActionButton.builder(TextUtil.color("&#48ab76Unban Player"))
+        buttons.add(ActionButton.builder(TextUtil.color("&fUnban Player"))
                 .width(150)
                 .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
@@ -1301,7 +1301,7 @@ public class WarpDialogManager {
             if (shown++ >= 8) break;
             OfflinePlayer op = Bukkit.getOfflinePlayer(bannedUuid);
             String label = op.getName() != null ? op.getName() : bannedUuid.toString().substring(0, 8);
-            buttons.add(ActionButton.builder(TextUtil.color("&7✖ " + label))
+            buttons.add(ActionButton.builder(TextUtil.color("&#ffb3b3✖ &f" + label))
                     .tooltip(TextUtil.color("&#7db597Click here &fto unban &f" + label + "&f."))
                     .width(150)
                     .action(safeClick((res, aud) -> {
@@ -1315,7 +1315,7 @@ public class WarpDialogManager {
                     .build());
         }
 
-        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&#b8f2d0« &fBack"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto return to Manage Warp."))
                 .width(160)
                 .action(safeClick((res, aud) -> {
@@ -1355,7 +1355,7 @@ public class WarpDialogManager {
         ClickCallback.Options cb = opts();
         List<ActionButton> buttons = new ArrayList<>();
 
-        buttons.add(ActionButton.builder(TextUtil.color("&#48ab76Add Player"))
+        buttons.add(ActionButton.builder(TextUtil.color("&#98fbcb+ &fAdd Player"))
                 .width(150)
                 .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
@@ -1378,7 +1378,7 @@ public class WarpDialogManager {
                 }, cb))
                 .build());
 
-        buttons.add(ActionButton.builder(TextUtil.color("&cRemove Player"))
+        buttons.add(ActionButton.builder(TextUtil.color("&#ffb3b3Remove Player"))
                 .width(150)
                 .action(safeClick((res, aud) -> {
                     if (aud instanceof Player p) {
@@ -1406,7 +1406,7 @@ public class WarpDialogManager {
             if (shown++ >= 8) break;
             OfflinePlayer op = Bukkit.getOfflinePlayer(wlUuid);
             String label = op.getName() != null ? op.getName() : wlUuid.toString().substring(0, 8);
-            buttons.add(ActionButton.builder(TextUtil.color("&#7db597✖ " + label))
+            buttons.add(ActionButton.builder(TextUtil.color("&#ffb3b3✖ &f" + label))
                     .tooltip(TextUtil.color("&#7db597Click here &fto remove &f" + label + " &ffrom the whitelist."))
                     .width(150)
                     .action(safeClick((res, aud) -> {
@@ -1420,7 +1420,7 @@ public class WarpDialogManager {
                     .build());
         }
 
-        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&#b8f2d0« &fBack"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto return to Manage Warp."))
                 .width(160)
                 .action(safeClick((res, aud) -> {
@@ -1470,7 +1470,7 @@ public class WarpDialogManager {
         ClickCallback.Options cb = opts();
         List<ActionButton> buttons = new ArrayList<>();
         for (PlayerWarp w : owned) {
-            buttons.add(ActionButton.builder(TextUtil.color("&#48ab76★ " + w.getName()))
+            buttons.add(ActionButton.builder(TextUtil.color("&e★ &f" + w.getName()))
                     .tooltip(TextUtil.color("&#48ab76Sponsor " + w.getName()
                             + "\n&7Price: &#48ab76" + plugin.getHooks().formatMoney(cfg.price())
                             + "\n&7Duration: &#7db597" + TextUtil.formatDuration(cfg.durationSeconds())
@@ -1489,7 +1489,7 @@ public class WarpDialogManager {
                     .build());
         }
 
-        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back to Warps"))
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&#b8f2d0« &fBack to Warps"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto return to the warps menu."))
                 .width(160)
                 .action(safeClick((res, aud) -> {
@@ -1536,7 +1536,7 @@ public class WarpDialogManager {
             if (occ != null) {
                 long rem = Math.max(0L, (occ.getSponsorExpiresAt() - System.currentTimeMillis()) / 1000L);
                 boolean canRemove = occ.isOwner(player.getUniqueId()) || warps.isSponsorAdmin(player) || warps.hasAdminBypass(player);
-                buttons.add(ActionButton.builder(TextUtil.color((canRemove ? "&c✖ " : "&7") + "Slot #" + cfg.slot() + " (" + occ.getName() + ")"))
+                buttons.add(ActionButton.builder(TextUtil.color((canRemove ? "&#ffb3b3✖ &f" : "&#d4d4d4") + "Slot #" + cfg.slot() + " (" + occ.getName() + ")"))
                         .tooltip(TextUtil.color("&7Occupied by &#7db597" + occ.getName()
                                 + "\n&7Ends in &f" + TextUtil.formatDuration(rem)
                                 + (canRemove ? "\n\n&cClick here &fto remove sponsor (no refund)." : "")))
@@ -1555,7 +1555,7 @@ public class WarpDialogManager {
                         }, cb))
                         .build());
             } else {
-                buttons.add(ActionButton.builder(TextUtil.color("&#48ab76Slot #" + cfg.slot() + " &8• &f" + plugin.getHooks().formatMoney(cfg.price())))
+                buttons.add(ActionButton.builder(TextUtil.color("&fSlot #" + cfg.slot() + " &#b8f2d0• &f" + plugin.getHooks().formatMoney(cfg.price())))
                         .tooltip(TextUtil.color("&#48ab76Open Sponsor Slot #" + cfg.slot()
                                 + "\n&7Price: &#48ab76" + plugin.getHooks().formatMoney(cfg.price())
                                 + "\n&7Duration: &#7db597" + TextUtil.formatDuration(cfg.durationSeconds())
@@ -1576,7 +1576,7 @@ public class WarpDialogManager {
             }
         }
 
-        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back"))
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&#b8f2d0« &fBack"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto return to Manage Warp."))
                 .width(160)
                 .action(safeClick((res, aud) -> {
@@ -1623,7 +1623,7 @@ public class WarpDialogManager {
 
         ClickCallback.Options cb = opts();
         List<ActionButton> buttons = List.of(
-                ActionButton.builder(TextUtil.color("&cYes, Remove Sponsor"))
+                ActionButton.builder(TextUtil.color("&#ffb3b3Yes, Remove Sponsor"))
                         .tooltip(TextUtil.color("&cRemoves sponsor slot #" + slot + " with NO refund."))
                         .width(180)
                         .action(safeClick((res, aud) -> {
@@ -1640,7 +1640,7 @@ public class WarpDialogManager {
                         .build()
         );
 
-        ActionButton cancelBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Cancel"))
+        ActionButton cancelBtn = ActionButton.builder(TextUtil.color("&#b8f2d0« &fCancel"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto go back safely."))
                 .width(160)
                 .action(safeClick((res, aud) -> {
@@ -1678,7 +1678,7 @@ public class WarpDialogManager {
         WarpSort current = holder.getSort();
         for (WarpSort sort : WarpSort.values()) {
             boolean active = (sort == current);
-            String label = active ? "&#48ab76✔ &f" + sort.getLabel() : "&#7db597" + sort.getLabel();
+            String label = active ? "&#98fbcb✔ &f" + sort.getLabel() : "&f" + sort.getLabel();
             buttons.add(ActionButton.builder(TextUtil.color(label))
                     .tooltip(TextUtil.color("&#48ab76" + sort.getLabel()
                             + (active
@@ -1699,7 +1699,7 @@ public class WarpDialogManager {
                     .build());
         }
 
-        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back to Warps"))
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&#b8f2d0« &fBack to Warps"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto return without changing sort."))
                 .width(160)
                 .action(safeClick((res, aud) -> {
@@ -1744,7 +1744,7 @@ public class WarpDialogManager {
 
         ClickCallback.Options cb = opts();
         List<ActionButton> buttons = List.of(
-                ActionButton.builder(TextUtil.color("&#48ab76Jump to Page"))
+                ActionButton.builder(TextUtil.color("&fJump to Page"))
                         .tooltip(TextUtil.color("&#7db597Click here &fto open that page!"))
                         .width(180)
                         .action(safeClick((res, aud) -> {
@@ -1770,7 +1770,7 @@ public class WarpDialogManager {
                         .build()
         );
 
-        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back to Warps"))
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&#b8f2d0« &fBack to Warps"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto return to the warps menu."))
                 .width(160)
                 .action(safeClick((res, aud) -> {
@@ -1844,7 +1844,7 @@ public class WarpDialogManager {
 
         ClickCallback.Options cb = opts();
         List<ActionButton> buttons = List.of(
-                ActionButton.builder(TextUtil.color("&#48ab76Create Warp"))
+                ActionButton.builder(TextUtil.color("&#98fbcb✔ &fCreate Warp"))
                         .tooltip(TextUtil.color("&#7db597Click here &fto create this warp at your location!"))
                         .width(180)
                         .action(safeClick((res, aud) -> {
@@ -1867,7 +1867,7 @@ public class WarpDialogManager {
                         .build()
         );
 
-        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back to Warps"))
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&#b8f2d0« &fBack to Warps"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto return to the warps menu."))
                 .width(160)
                 .action(safeClick((res, aud) -> {
@@ -1934,7 +1934,7 @@ public class WarpDialogManager {
         );
 
         ClickCallback.Options cb = opts();
-        ActionButton backBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Back to Manage"))
+        ActionButton backBtn = ActionButton.builder(TextUtil.color("&#b8f2d0« &fBack to Manage"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto return to Manage Warp."))
                 .width(160)
                 .action(safeClick((res, aud) -> {
@@ -1969,7 +1969,7 @@ public class WarpDialogManager {
 
         ClickCallback.Options cb = opts();
         List<ActionButton> buttons = List.of(
-                ActionButton.builder(TextUtil.color("&cYes, Delete Warp"))
+                ActionButton.builder(TextUtil.color("&#ffb3b3Yes, Delete Warp"))
                         .tooltip(TextUtil.color("&cPermanently deletes &f" + warp.getName()))
                         .width(180)
                         .action(safeClick((res, aud) -> {
@@ -1985,7 +1985,7 @@ public class WarpDialogManager {
                         .build()
         );
 
-        ActionButton cancelBtn = ActionButton.builder(TextUtil.color("&8« &#7db597Cancel"))
+        ActionButton cancelBtn = ActionButton.builder(TextUtil.color("&#b8f2d0« &fCancel"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto go back safely."))
                 .width(160)
                 .action(safeClick((res, aud) -> {
