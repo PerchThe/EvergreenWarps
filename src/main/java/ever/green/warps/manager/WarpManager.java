@@ -1826,7 +1826,8 @@ public class WarpManager implements EvergreenWarpsAPI {
                                        UUID onlyOwner, UUID onlyFavouritedBy, WarpSort sort,
                                        Player viewer, ever.green.warps.gui.WarpGuiHolder.WarpFilter filter) {
         String q = (searchQuery == null || searchQuery.isBlank()) ? null : searchQuery.trim().toLowerCase(Locale.ROOT);
-        boolean hideLocked = onlyOwner == null && plugin.getConfig().getBoolean("general.hide-locked-warps", true);
+        boolean hideLocked = onlyOwner == null && onlyFavouritedBy == null
+                && plugin.getConfig().getBoolean("general.hide-locked-warps", true);
         ever.green.warps.gui.WarpGuiHolder.WarpFilter effectiveFilter =
                 filter != null ? filter : ever.green.warps.gui.WarpGuiHolder.WarpFilter.ALL;
 
