@@ -1214,7 +1214,8 @@ public class WarpManager implements EvergreenWarpsAPI {
 
         long cdSec = plugin.getConfig().getLong("sponsors.player-cooldown-seconds", 601200L);
         if (cdSec > 0 && !isSponsorAdmin(player)) {
-            long cdUntil = now + (cdSec * 1000L);
+            // Cooldown starts when the sponsor expires (matches legacy PlayerWarps behavior)
+            long cdUntil = expires + (cdSec * 1000L);
             sponsorCooldowns.put(player.getUniqueId(), cdUntil);
             runAsync(() -> {
                 try { database.savePlayerMeta(player.getUniqueId(), player.getName(), cdUntil); } catch (SQLException ignored) {}
@@ -1271,6 +1272,16 @@ public class WarpManager implements EvergreenWarpsAPI {
         warp.clearSponsor();
         saveWarpAsync(warp);
         fireWarpUpdate(warp);
+
+        // If the owner ended their own sponsor early, start cooldown from now (not original expiry)
+        long cdSec = plugin.getConfig().getLong("sponsors.player-cooldown-seconds", 601200L);
+        if (cdSec > 0 && actor instanceof Player p && warp.isOwner(p.getUniqueId()) && !isSponsorAdmin(p)) {
+            long cdUntil = System.currentTimeMillis() + (cdSec * 1000L);
+            sponsorCooldowns.put(p.getUniqueId(), cdUntil);
+            runAsync(() -> {
+                try { database.savePlayerMeta(p.getUniqueId(), p.getName(), cdUntil); } catch (SQLException ignored) {}
+            });
+        }
         return ActionResult.success("Removed sponsor slot &#7db597#" + slot + " &ffrom &#48ab76" + warp.getName() + " &7(no refund)&f.", warp);
     }
 
@@ -1279,8 +1290,17 @@ public class WarpManager implements EvergreenWarpsAPI {
             return ActionResult.error("That warp does not have an active sponsor slot.");
         }
         int slot = warp.getSponsorSlot();
+        UUID ownerUuid = warp.getOwnerUuid();
+        String ownerName = warp.getOwnerName();
         warp.clearSponsor();
         saveWarpAsync(warp);
+        fireWarpUpdate(warp);
+
+        // Admin cancel with refund clears the player's sponsor cooldown
+        sponsorCooldowns.remove(ownerUuid);
+        runAsync(() -> {
+            try { database.savePlayerMeta(ownerUuid, ownerName, 0L); } catch (SQLException ignored) {}
+        });
 
         boolean refund = plugin.getConfig().getBoolean("sponsors.cancel-refund", true);
         if (refund) {
@@ -1302,18 +1322,34 @@ public class WarpManager implements EvergreenWarpsAPI {
 
     public void expireFinishedSponsors() {
         long now = System.currentTimeMillis();
+        long cdSec = plugin.getConfig().getLong("sponsors.player-cooldown-seconds", 601200L);
         for (PlayerWarp w : byId.values()) {
             if (w.getSponsorSlot() > 0 && w.getSponsorExpiresAt() <= now) {
+                long expiredAt = w.getSponsorExpiresAt();
+                UUID ownerUuid = w.getOwnerUuid();
+                String ownerName = w.getOwnerName();
+                String warpName = w.getName();
+
                 w.clearSponsor();
                 saveWarpAsync(w);
                 fireWarpUpdate(w);
-                Player onlineOwner = Bukkit.getPlayer(w.getOwnerUuid());
+
+                // Ensure post-expiry cooldown is applied (also upgrades any active sponsors bought before this fix)
+                if (cdSec > 0) {
+                    long expectedCdUntil = expiredAt + (cdSec * 1000L);
+                    long existingCd = sponsorCooldowns.getOrDefault(ownerUuid, 0L);
+                    if (expectedCdUntil > existingCd) {
+                        sponsorCooldowns.put(ownerUuid, expectedCdUntil);
+                        runAsync(() -> {
+                            try { database.savePlayerMeta(ownerUuid, ownerName, expectedCdUntil); } catch (SQLException ignored) {}
+                        });
+                    }
+                }
+
+                Player onlineOwner = Bukkit.getPlayer(ownerUuid);
                 if (onlineOwner != null && onlineOwner.isOnline()) {
-                    sendSponsorEndedMessage(onlineOwner, w.getName());
+                    sendSponsorEndedMessage(onlineOwner, warpName);
                 } else {
-                    UUID ownerUuid = w.getOwnerUuid();
-                    String ownerName = w.getOwnerName();
-                    String warpName = w.getName();
                     runAsync(() -> {
                         try { database.savePendingExpiredSponsor(ownerUuid, ownerName, warpName); } catch (SQLException ignored) {}
                     });
@@ -1361,8 +1397,12 @@ public class WarpManager implements EvergreenWarpsAPI {
 
     private void sendSponsorEndedMessage(Player player, String warpName) {
         String base = "/" + plugin.getBaseCommand();
+        long remCd = isSponsorAdmin(player) ? 0L : getSponsorCooldownRemainingSeconds(player.getUniqueId());
+        String suffix = remCd > 0
+                ? " You can sponsor again in &#7db597" + TextUtil.formatDuration(remCd) + "&f."
+                : " Use &#7db597" + base + " &fto sponsor again.";
         Component msg = TextUtil.color("&8» &fYour 7-day sponsor for &#48ab76" + warpName
-                        + " &fhas ended! Use &#7db597" + base + " &fto sponsor again.")
+                        + " &fhas ended!" + suffix)
                 .hoverEvent(HoverEvent.showText(TextUtil.color("&#48ab76Player Warps\n\n&#7db597Click here &fto open " + base + ".")))
                 .clickEvent(ClickEvent.runCommand(base));
         player.sendMessage(msg);
