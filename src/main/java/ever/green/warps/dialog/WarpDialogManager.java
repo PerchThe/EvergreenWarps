@@ -112,6 +112,27 @@ public class WarpDialogManager {
         bodies.add(DialogBody.plainMessage(TextUtil.color("&8• " + text + " &8•"), 320));
     }
 
+    private static void sortLongestFirst(List<ActionButton> buttons) {
+        if (buttons == null || buttons.size() <= 1) return;
+        buttons.sort(java.util.Comparator.comparingInt((ActionButton b) -> pixelWidth(b.label())).reversed());
+    }
+
+    private static int pixelWidth(net.kyori.adventure.text.Component component) {
+        if (component == null) return 0;
+        String plain = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(component);
+        int w = 0;
+        for (int i = 0; i < plain.length(); i++) {
+            w += switch (plain.charAt(i)) {
+                case 'i', '!', '.', ',', ':', ';', '|' -> 2;
+                case '\'', 'l', '`' -> 3;
+                case 'I', 't', ' ', '[', ']' -> 4;
+                case '"', '*', '(', ')', '{', '}', '<', '>', 'f', 'k' -> 5;
+                default -> 6;
+            };
+        }
+        return w;
+    }
+
     private ActionButton closeButton() {
         return ActionButton.builder(TextUtil.color("&#ffb3b3Close"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto close this menu."))
@@ -405,6 +426,18 @@ public class WarpDialogManager {
                 }, cb))
                 .build());
 
+        buttons.add(ActionButton.builder(TextUtil.color("&fTransfer Ownership"))
+                .tooltip(TextUtil.color("&#48ab76Transfer Warp\n&7Give ownership of this warp to another player.\n\n&#7db597Click here &fto transfer."))
+                .width(154)
+                .action(safeClick((res, aud) -> {
+                    if (aud instanceof Player p) {
+                        Bukkit.getScheduler().runTask(plugin, () -> openTransferDialog(p, warp, null));
+                    }
+                }, cb))
+                .build());
+
+        sortLongestFirst(buttons);
+
         if (warp.isSponsorActive()) {
             buttons.add(ActionButton.builder(TextUtil.color("&#ffb3b3Remove Sponsor"))
                     .tooltip(TextUtil.color("&cRemove Sponsored Warp\n&7Removes &f" + warp.getName() + " &7from Sponsor Slot &#7db597#" + warp.getSponsorSlot() + "&7.\n&cNo refund will be given.\n\n&#7db597Click here &fto remove sponsor."))
@@ -416,16 +449,6 @@ public class WarpDialogManager {
                     }, cb))
                     .build());
         }
-
-        buttons.add(ActionButton.builder(TextUtil.color("&fTransfer Ownership"))
-                .tooltip(TextUtil.color("&#48ab76Transfer Warp\n&7Give ownership of this warp to another player.\n\n&#7db597Click here &fto transfer."))
-                .width(154)
-                .action(safeClick((res, aud) -> {
-                    if (aud instanceof Player p) {
-                        Bukkit.getScheduler().runTask(plugin, () -> openTransferDialog(p, warp, null));
-                    }
-                }, cb))
-                .build());
 
         buttons.add(ActionButton.builder(TextUtil.color("&#ffb3b3Delete Warp"))
                 .tooltip(TextUtil.color("&cPermanently delete &f" + warp.getName() + "&c.\n\n&#7db597Click here &fto confirm."))
@@ -597,6 +620,8 @@ public class WarpDialogManager {
                     .build());
         }
 
+        sortLongestFirst(buttons);
+
         ActionButton exitBtn = returnToManage
                 ? ActionButton.builder(TextUtil.color("&#b8f2d0« &fBack to Manage"))
                         .tooltip(TextUtil.color("&#7db597Click here &fto return to Manage Warp."))
@@ -660,6 +685,8 @@ public class WarpDialogManager {
                         }, cb))
                         .build()
         );
+
+        sortLongestFirst(buttons);
 
         ActionButton backBtn = ActionButton.builder(TextUtil.color("&#b8f2d0« &fBack to Warps"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto return to the warps menu."))
@@ -1489,6 +1516,8 @@ public class WarpDialogManager {
                     .build());
         }
 
+        sortLongestFirst(buttons);
+
         ActionButton backBtn = ActionButton.builder(TextUtil.color("&#b8f2d0« &fBack to Warps"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto return to the warps menu."))
                 .width(160)
@@ -1698,6 +1727,8 @@ public class WarpDialogManager {
                     }, cb))
                     .build());
         }
+
+        sortLongestFirst(buttons);
 
         ActionButton backBtn = ActionButton.builder(TextUtil.color("&#b8f2d0« &fBack to Warps"))
                 .tooltip(TextUtil.color("&#7db597Click here &fto return without changing sort."))
